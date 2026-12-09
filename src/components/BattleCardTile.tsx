@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Heart, Sword } from 'lucide-react';
 import type { CardData, ElementType, RarityTier } from '../types/game';
 import { FantasyArt } from './FantasyArt';
@@ -62,10 +62,6 @@ interface BattleCardTileProps {
   isSpent?: boolean;
   /** Hand cards gently enlarge by 30% on hover instead of opening the big preview. */
   enlargeOnHover?: boolean;
-  /** Fade-in duration (ms) for the in-place hover preview. */
-  previewFadeInMs?: number;
-  /** Fade-out duration (ms) for the in-place hover preview. */
-  previewFadeOutMs?: number;
   isDragOrigin?: boolean;
   canAcceptDrop?: boolean;
   isDraggingActive?: boolean;
@@ -101,8 +97,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   targetColor = 'red',
   isSpent = false,
   enlargeOnHover = false,
-  previewFadeInMs = 200,
-  previewFadeOutMs = 300,
   isDragOrigin = false,
   canAcceptDrop = false,
   isDraggingActive = false,
@@ -126,54 +120,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
   const [dragOverSelf, setDragOverSelf] = useState(false);
   const [hovered, setHovered] = useState(false);
-  // Opacity of the in-place hover preview, tuned from the admin Options panel.
-  const [previewOpacity, setPreviewOpacity] = useState(1);
-  const [previewOpacityMs, setPreviewOpacityMs] = useState(0);
-  const previewFadeTimerRef = useRef<number | null>(null);
-  const previewFadeRafRef = useRef<number | null>(null);
-
-  const clearPreviewFadeTimers = () => {
-    if (previewFadeTimerRef.current !== null) {
-      window.clearTimeout(previewFadeTimerRef.current);
-      previewFadeTimerRef.current = null;
-    }
-    if (previewFadeRafRef.current !== null) {
-      window.cancelAnimationFrame(previewFadeRafRef.current);
-      previewFadeRafRef.current = null;
-    }
-  };
-
-  useEffect(() => clearPreviewFadeTimers, []);
-
-  const beginPreviewFadeIn = () => {
-    clearPreviewFadeTimers();
-    // Start dim, then ease up to full brightness over the configured duration.
-    setPreviewOpacityMs(0);
-    setPreviewOpacity(0.35);
-    previewFadeRafRef.current = window.requestAnimationFrame(() => {
-      previewFadeRafRef.current = window.requestAnimationFrame(() => {
-        setPreviewOpacityMs(Math.max(0, previewFadeInMs));
-        setPreviewOpacity(1);
-        previewFadeRafRef.current = null;
-      });
-    });
-  };
-
-  const beginPreviewFadeOut = () => {
-    clearPreviewFadeTimers();
-    const outMs = Math.max(0, previewFadeOutMs);
-    setPreviewOpacityMs(outMs);
-    setPreviewOpacity(0.35);
-    previewFadeTimerRef.current = window.setTimeout(() => {
-      // Restore the resting card once the preview has faded away.
-      setPreviewOpacityMs(160);
-      setPreviewOpacity(1);
-      previewFadeTimerRef.current = window.setTimeout(() => {
-        setPreviewOpacityMs(0);
-        previewFadeTimerRef.current = null;
-      }, 160);
-    }, outMs);
-  };
   // Hearthstone-style held-card rotation, accumulated from pointer velocity while grabbed.
   const [grab, setGrab] = useState<{ rx: number; ry: number } | null>(null);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -282,11 +228,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     : 1;
 
   const enlargeActive = enlargeOnHover && variant === 'hand' && hovered;
-  // Any card on the field lifts and zooms in place on hover.
+  // Any card on the field lifts slightly and zooms a little in place on hover.
   const fieldHoverZoom = hovered && isOnField && !dragOverSelf && !isDragOrigin;
-  // Field cards enlarge by exactly 50% on hover in battle mode.
+  // Gentle field hover zoom (~15%) — just enough to pop the card off the board.
   const effectiveScale = fieldHoverZoom
-    ? 1.5
+    ? 1.15
     : enlargeActive
     ? Math.max(tiltScale, 1.3)
     : tiltScale;
@@ -302,8 +248,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       )}deg) translateZ(54px) scale(1.14)`
     : tilt.active || enlargeActive || fieldHoverZoom
     ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translate3d(0, ${
-        fieldHoverZoom ? -14 : 0
-      }px, ${fieldHoverZoom ? 46 : 16}px) scale(${effectiveScale})`
+        fieldHoverZoom ? -6 : 0
+      }px, ${fieldHoverZoom ? 22 : 16}px) scale(${effectiveScale})`
     : 'perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
 
   const handlePointerDown = (e: React.MouseEvent) => {
@@ -413,12 +359,10 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         onMouseMove={handleMouseMove}
         onMouseEnter={() => {
           setHovered(true);
-          beginPreviewFadeIn();
           if (localRef.current) onHoverStart?.(localRef.current);
         }}
         onMouseLeave={() => {
           setHovered(false);
-          beginPreviewFadeOut();
           resetTilt();
           onHoverEnd?.();
         }}
@@ -447,8 +391,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           className="relative w-full h-full rounded-t-[24px] sm:rounded-t-[26px] rounded-b-[11px] p-[3px] transition-transform duration-150 ease-out"
           style={{
             transform: card3DTransform,
-            opacity: previewOpacity,
-            transition: `transform 150ms ease-out, opacity ${previewOpacityMs}ms ease`,
             background: 'linear-gradient(165deg, #6b563c 0%, #241d17 50%, #443524 100%)',
             border: `2px solid ${borderCol}`,
             boxShadow: fieldHoverZoom
@@ -652,12 +594,10 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       onMouseMove={handleMouseMove}
       onMouseEnter={() => {
         setHovered(true);
-        beginPreviewFadeIn();
         if (localRef.current) onHoverStart?.(localRef.current);
       }}
       onMouseLeave={() => {
         setHovered(false);
-        beginPreviewFadeOut();
         resetTilt();
         onHoverEnd?.();
       }}
@@ -679,8 +619,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       }`}
       style={{
         transform: card3DTransform,
-        opacity: previewOpacity * (isDragOrigin ? 0.45 : isSpent && isHero ? 0.8 : 1),
-        transition: `transform 150ms ease-out, opacity ${previewOpacityMs}ms ease`,
         background: 'linear-gradient(165deg, #624e35 0%, #241d17 48%, #413322 100%)',
         border: `2px solid ${borderCol}`,
         boxShadow: fieldHoverZoom

@@ -422,9 +422,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     target: Omit<HoverPreviewTarget, 'rect'>,
     anchorEl: HTMLElement
   ) => {
-    // Cards lift and zoom in place on hover; the separate popup stays disabled.
-    const HOVER_PREVIEW_ENABLED = false;
-    if (!HOVER_PREVIEW_ENABLED) return;
     if (phase !== 'player' || isPaused || resultSnapshot || inspectedCardPreview) return;
     if (dragSource !== null) return;
     // Enlarge mode turns hand hover into an in-place zoom instead of the big preview.
@@ -1078,8 +1075,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   cachedArtMap={cachedArtMap}
                   variant={idx === 4 ? 'hero' : 'board'}
                   ownerSide="enemy"
-                  previewFadeInMs={settings.fieldPreviewFadeInMs}
-                  previewFadeOutMs={settings.fieldPreviewFadeOutMs}
                   currentHealth={unit.currentHealth}
                   maxHealth={unit.maxHealth}
                   attackOverride={unit.attack}
@@ -1211,8 +1206,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   cachedArtMap={cachedArtMap}
                   variant={idx === 4 ? 'hero' : 'board'}
                   ownerSide="player"
-                  previewFadeInMs={settings.fieldPreviewFadeInMs}
-                  previewFadeOutMs={settings.fieldPreviewFadeOutMs}
                   currentHealth={unit.currentHealth}
                   maxHealth={unit.maxHealth}
                   attackOverride={unit.attack}
@@ -1421,8 +1414,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   card={card}
                   cachedArtMap={cachedArtMap}
                   variant="hand"
-                  previewFadeInMs={settings.handPreviewFadeInMs}
-                  previewFadeOutMs={settings.handPreviewFadeOutMs}
                   isPlayable={canDragCard}
                   isSelected={selectedHandIdx === idx}
                   isDragOrigin={dragSource?.type === 'hand' && dragSource.index === idx}
