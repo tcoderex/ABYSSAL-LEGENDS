@@ -147,6 +147,14 @@ export interface GameSettings {
   fieldPreviewFadeInMs: number;
   /** Fade-out duration (ms) for the field card preview. */
   fieldPreviewFadeOutMs: number;
+  /** Hover dwell (ms) before the hand card preview appears. Default 1000. */
+  handPreviewAppearMs: number;
+  /** Delay (ms) after leaving a hand card/preview before it starts disappearing. Default 300. */
+  handPreviewDisappearMs: number;
+  /** Hover dwell (ms) before the field card preview appears. Default 2000. */
+  fieldPreviewAppearMs: number;
+  /** Delay (ms) after leaving a field card/preview before it starts disappearing. Default 500. */
+  fieldPreviewDisappearMs: number;
 }
 
 export interface BattleStatsSnapshot {

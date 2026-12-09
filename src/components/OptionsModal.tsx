@@ -7,7 +7,9 @@ const FadeSlider: React.FC<{
   label: string;
   value: number;
   onChange: (value: number) => void;
-}> = ({ label, value, onChange }) => (
+  max?: number;
+  step?: number;
+}> = ({ label, value, onChange, max = 2000, step = 50 }) => (
   <div>
     <div className="flex items-center justify-between mb-1">
       <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">{label}</span>
@@ -16,15 +18,15 @@ const FadeSlider: React.FC<{
     <input
       type="range"
       min={0}
-      max={2000}
-      step={50}
+      max={max}
+      step={step}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
       aria-label={label}
       className="fantasy-slider w-full cursor-pointer"
       style={{
-        background: `linear-gradient(90deg, #e59a34 ${(value / 2000) * 100}%, #14100d ${
-          (value / 2000) * 100
+        background: `linear-gradient(90deg, #e59a34 ${(value / max) * 100}%, #14100d ${
+          (value / max) * 100
         }%)`,
       }}
     />
@@ -201,6 +203,54 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 <Maximize2 className="w-4 h-4" />
                 ENLARGE +30%
               </button>
+            </div>
+          </div>
+
+          {/* CARD PREVIEW TIMING Section (hover appear/disappear, detected per card source) */}
+          <div className="fantasy-inset rounded-lg p-4">
+            <div className="flex items-center gap-2 mb-1">
+              <Eye className="w-4 h-4 text-[#e6b96d]" />
+              <span className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                CARD PREVIEW TIMING
+              </span>
+            </div>
+            <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+              How long to hover before the big card preview appears, and how long it stays after
+              you move away. Hand cards default to 1s, field cards to 2s.
+            </p>
+            <div className="space-y-3">
+              <FadeSlider
+                label="HAND — APPEAR AFTER"
+                value={settings.handPreviewAppearMs}
+                max={3000}
+                step={100}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, handPreviewAppearMs: value })
+                }
+              />
+              <FadeSlider
+                label="HAND — DISAPPEAR AFTER"
+                value={settings.handPreviewDisappearMs}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, handPreviewDisappearMs: value })
+                }
+              />
+              <FadeSlider
+                label="FIELD — APPEAR AFTER"
+                value={settings.fieldPreviewAppearMs}
+                max={3000}
+                step={100}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, fieldPreviewAppearMs: value })
+                }
+              />
+              <FadeSlider
+                label="FIELD — DISAPPEAR AFTER"
+                value={settings.fieldPreviewDisappearMs}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, fieldPreviewDisappearMs: value })
+                }
+              />
             </div>
           </div>
 

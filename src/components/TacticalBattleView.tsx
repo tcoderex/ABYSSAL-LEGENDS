@@ -247,9 +247,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const prevLen = prevHandLenRef.current;
     prevHandLenRef.current = len;
     if (prevLen === null || len !== prevLen + 1) return;
-    const card = grid.playerHand[len - 1];
+    const card = grid.playerHand[0];
     if (!card) return;
-    console.log('[Draw Animation] Card draw detected, launching flight animation for:', card.name);
     setHoveredHandIdx(null);
     setDrawFlight({ card, key: `draw-${Date.now()}-${len}` });
   }, [grid.playerHand]);
@@ -265,8 +264,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       const deckEl = document.querySelector(
         '[data-testid="player-deck"]'
       ) as HTMLElement | null;
-      if (!el || !handEl || !deckEl) {
-        console.log('[Draw Animation] Missing elements:', { el: !!el, handEl: !!handEl, deckEl: !!deckEl });
+      if (!el || !handEl) {
         setDrawFlight(null);
         return;
       }
@@ -276,17 +274,28 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (reduceMotion) {
         setDrawFlight(null);
-        setLandedHandIdx(grid.playerHand.length - 1);
+        setLandedHandIdx(0);
         return;
       }
 
-      const deckRect = deckEl.getBoundingClientRect();
-      const targetEl = (handEl.lastElementChild as HTMLElement | null) ?? handEl;
+      // Destination: your FIRST (leftmost) hand card — where the newest draw lands.
+      const targetEl = (handEl.firstElementChild as HTMLElement | null) ?? handEl;
       const targetRect = targetEl.getBoundingClientRect();
       const ownRect = el.getBoundingClientRect();
+      const handRect = handEl.getBoundingClientRect();
 
-      const startX = deckRect.left + deckRect.width / 2 - ownRect.width / 2;
-      const startY = deckRect.top + deckRect.height / 2 - ownRect.height / 2;
+      // Origin: top card of your deck pile on the left. If the deck widget is
+      // hidden (narrow screens), fall back to just left of the hand.
+      const deckRect = deckEl?.getBoundingClientRect();
+      const hasDeck = !!deckRect && deckRect.width > 0;
+      const deckCx = hasDeck
+        ? deckRect.left + deckRect.width / 2
+        : Math.max(40, handRect.left - 24);
+      const deckCy = hasDeck
+        ? deckRect.top + deckRect.height * 0.35
+        : handRect.top + handRect.height / 2;
+      const startX = deckCx - ownRect.width / 2;
+      const startY = deckCy - ownRect.height / 2;
       const endX = targetRect.left + targetRect.width / 2 - ownRect.width / 2;
       const endY = targetRect.top + targetRect.height / 2 - ownRect.height / 2;
       const ctrlX = (startX + endX) / 2;
@@ -311,17 +320,20 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         const te = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
         const mt = 1 - te;
         const x = mt * mt * startX + 2 * mt * te * ctrlX + te * te * endX;
-        const y = mt * mt * startY + 2 * mt * te * ctrlY + te * te * endY;
+        // Opening beat: the card pops up off the deck pile before arcing away.
+        const pop =
+          t < 0.22 ? -Math.sin((t / 0.22) * (Math.PI / 2)) * 36 * (1 - t) * (1 - t) : 0;
+        const y = mt * mt * startY + 2 * mt * te * ctrlY + te * te * endY + pop;
         const lift = Math.sin(t * Math.PI);
         const z = lift * 140;
         const rx = -lift * 18;
         const ry = lift * 24;
         const rotZ = -24 * (1 - te) + endRot * te;
-        let scale = 0.65 + 0.35 * t;
+        let scale = 0.85 + 0.15 * t;
         if (t > 0.85) scale += Math.sin(((t - 0.85) / 0.15) * Math.PI) * 0.08;
         if (t >= 1) scale = 1;
         const opacity =
-          Math.min(1, t * 8) * (t > 0.95 ? 1 - ((t - 0.95) / 0.05) * 0.12 : 1);
+          Math.min(1, t * 10) * (t > 0.95 ? 1 - ((t - 0.95) / 0.05) * 0.12 : 1);
         frames.push({
           transform: `perspective(1050px) translate3d(${x}px, ${y}px, ${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${rotZ}deg) scale(${scale})`,
           opacity,
@@ -346,7 +358,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         easing: 'linear',
         fill: 'forwards',
       });
-      const landIdx = grid.playerHand.length - 1;
+      const landIdx = 0; // newest draw is the first (leftmost) hand card
       anim.onfinish = () => {
         soundEngine.playCardDrawSettle();
         vfxRef.current?.spawnShockwave(

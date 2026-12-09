@@ -435,7 +435,7 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
 }
 
 .animate-draw-flash {
-  animation: drawBorderFlash 1500ms ease-in-out;
+  animation: drawBorderFlash 2800ms ease-in-out;
 }
 
 @keyframes drawRevealFlip {
@@ -445,7 +445,7 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
 }
 
 .animate-draw-flip {
-  animation: drawRevealFlip 950ms cubic-bezier(0.3, 0.7, 0.3, 1) 320ms both;
+  animation: drawRevealFlip 1600ms cubic-bezier(0.3, 0.7, 0.3, 1) 500ms both;
 }
 
 @keyframes drawLandPulse {

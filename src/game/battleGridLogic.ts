@@ -432,7 +432,8 @@ export function drawCardForSide(state: BattleGridState, side: 'player' | 'enemy'
     return state;
   }
   const [drawn, ...restDeck] = deck;
-  const nextHand = [...hand, drawn];
+  // Newest draw becomes the first (leftmost) hand card, so it can fly in from the deck onto it.
+  const nextHand = [drawn, ...hand];
   return {
     ...state,
     playerDeck: side === 'player' ? restDeck : state.playerDeck,

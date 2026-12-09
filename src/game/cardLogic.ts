@@ -609,6 +609,10 @@ export function loadPersistedSettings(): GameSettings {
         handPreviewFadeOutMs: 400,
         fieldPreviewFadeInMs: 1000,
         fieldPreviewFadeOutMs: 500,
+        handPreviewAppearMs: 1000,
+        handPreviewDisappearMs: 300,
+        fieldPreviewAppearMs: 2000,
+        fieldPreviewDisappearMs: 500,
       };
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
     return {
@@ -620,6 +624,10 @@ export function loadPersistedSettings(): GameSettings {
       handPreviewFadeOutMs: clampNumber(parsed.handPreviewFadeOutMs ?? 400, 0, 2000),
       fieldPreviewFadeInMs: clampNumber(parsed.fieldPreviewFadeInMs ?? 1000, 0, 2000),
       fieldPreviewFadeOutMs: clampNumber(parsed.fieldPreviewFadeOutMs ?? 500, 0, 2000),
+      handPreviewAppearMs: clampNumber(parsed.handPreviewAppearMs ?? 1000, 0, 3000),
+      handPreviewDisappearMs: clampNumber(parsed.handPreviewDisappearMs ?? 300, 0, 2000),
+      fieldPreviewAppearMs: clampNumber(parsed.fieldPreviewAppearMs ?? 2000, 0, 3000),
+      fieldPreviewDisappearMs: clampNumber(parsed.fieldPreviewDisappearMs ?? 500, 0, 2000),
     };
   } catch {
     return {
@@ -631,6 +639,10 @@ export function loadPersistedSettings(): GameSettings {
       handPreviewFadeOutMs: 400,
       fieldPreviewFadeInMs: 1000,
       fieldPreviewFadeOutMs: 500,
+      handPreviewAppearMs: 1000,
+      handPreviewDisappearMs: 300,
+      fieldPreviewAppearMs: 2000,
+      fieldPreviewDisappearMs: 500,
     };
   }
 }
