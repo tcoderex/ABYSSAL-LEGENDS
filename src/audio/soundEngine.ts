@@ -384,6 +384,52 @@ class SoundEngine {
     this.playFilteredNoise(now, 0.14, 'lowpass', 620, 160, 1.1, 0.24, 0.45);
   }
 
+  /** Layered card-draw foley: paper flick + airy whoosh + soft wooden tap. */
+  public playCardDraw(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || this.volume <= 0.01 || ctx.state === 'suspended') return;
+    const now = ctx.currentTime;
+
+    // Airy whoosh sweeping up through the arc
+    this.playFilteredNoise(now, 0.3, 'bandpass', 520, 2400, 1.5, 0.26, 0.42);
+
+    // Paper flick transient
+    this.playFilteredNoise(now + 0.02, 0.07, 'highpass', 2600, 5200, 1.1, 0.22, 0.3);
+
+    // Soft wooden tap as the card leaves the deck
+    const tap = ctx.createOscillator();
+    const tg = ctx.createGain();
+    tap.type = 'triangle';
+    tap.frequency.setValueAtTime(220, now);
+    tap.frequency.exponentialRampToValueAtTime(90, now + 0.09);
+    tg.gain.setValueAtTime(0.18, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    tap.connect(tg);
+    this.connectOut(tg, 0.3);
+    tap.start(now);
+    tap.stop(now + 0.12);
+  }
+
+  /** Gentle settle as a drawn card lands in the hand. */
+  public playCardDrawSettle(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || this.volume <= 0.01 || ctx.state === 'suspended') return;
+    const now = ctx.currentTime;
+
+    this.playFilteredNoise(now, 0.09, 'bandpass', 1800, 900, 1.6, 0.1, 0.3);
+    const tap = ctx.createOscillator();
+    const tg = ctx.createGain();
+    tap.type = 'sine';
+    tap.frequency.setValueAtTime(180, now);
+    tap.frequency.exponentialRampToValueAtTime(120, now + 0.07);
+    tg.gain.setValueAtTime(0.1, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    tap.connect(tg);
+    this.connectOut(tg, 0.25);
+    tap.start(now);
+    tap.stop(now + 0.1);
+  }
+
   public playCardSlam(): void {
     const ctx = this.ensureContext();
     if (!ctx || this.volume <= 0.01 || ctx.state === 'suspended') return;

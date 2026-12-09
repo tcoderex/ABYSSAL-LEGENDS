@@ -138,6 +138,21 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [effectOpenKeys, setEffectOpenKeys] = useState<Record<string, boolean>>({});
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewTarget | null>(null);
   const [hoverPreviewVisible, setHoverPreviewVisible] = useState(false);
+  const [hoveredHandIdx, setHoveredHandIdx] = useState<number | null>(null);
+  const [drawFlight, setDrawFlight] = useState<{ card: CardData; key: string } | null>(null);
+  const [landedHandIdx, setLandedHandIdx] = useState<number | null>(null);
+  const [summonFx, setSummonFx] = useState<{
+    key: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    color: string;
+    secondary: string;
+  } | null>(null);
+  const drawFlightRef = useRef<HTMLDivElement | null>(null);
+  const handRef = useRef<HTMLDivElement | null>(null);
+  const prevHandLenRef = useRef<number | null>(null);
   const [inspectedCardPreview, setInspectedCardPreview] = useState<{
     key: string;
     card: CardData;
@@ -217,6 +232,91 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     timeoutsRef.current.push(id);
     return id;
   };
+
+  // Detect a single card draw and launch the arc flight from deck to hand.
+  useEffect(() => {
+    const len = grid.playerHand.length;
+    const prevLen = prevHandLenRef.current;
+    prevHandLenRef.current = len;
+    if (prevLen === null || len !== prevLen + 1) return;
+    const card = grid.playerHand[len - 1];
+    if (!card) return;
+    setHoveredHandIdx(null);
+    setDrawFlight({ card, key: `draw-${Date.now()}-${len}` });
+  }, [grid.playerHand]);
+
+  // Animate the flying card along a quadratic arc into the player's hand.
+  useEffect(() => {
+    if (!drawFlight) return;
+    const el = drawFlightRef.current;
+    const handEl = handRef.current;
+    const deckEl = document.querySelector(
+      '[data-testid="player-deck"]'
+    ) as HTMLElement | null;
+    if (!el || !handEl || !deckEl) {
+      setDrawFlight(null);
+      return;
+    }
+
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      setDrawFlight(null);
+      setLandedHandIdx(grid.playerHand.length - 1);
+      return;
+    }
+
+    const deckRect = deckEl.getBoundingClientRect();
+    const targetEl = (handEl.lastElementChild as HTMLElement | null) ?? handEl;
+    const targetRect = targetEl.getBoundingClientRect();
+    const ownRect = el.getBoundingClientRect();
+
+    const startX = deckRect.left + deckRect.width / 2 - ownRect.width / 2;
+    const startY = deckRect.top + deckRect.height / 2 - ownRect.height / 2;
+    const endX = targetRect.left + targetRect.width / 2 - ownRect.width / 2;
+    const endY = targetRect.top + targetRect.height / 2 - ownRect.height / 2;
+    const ctrlX = (startX + endX) / 2;
+    const ctrlY = Math.min(startY, endY) - Math.max(90, Math.abs(endX - startX) * 0.22);
+
+    const steps = 26;
+    const frames: Keyframe[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const mt = 1 - t;
+      const x = mt * mt * startX + 2 * mt * t * ctrlX + t * t * endX;
+      const y = mt * mt * startY + 2 * mt * t * ctrlY + t * t * endY;
+      const rot = -10 * mt + 3 * t;
+      const scale = 0.62 + 0.38 * Math.min(1, t * 1.5);
+      frames.push({
+        transform: `translate3d(${x}px, ${y}px, 0) rotate(${rot}deg) scale(${scale})`,
+        opacity: t === 0 ? 0 : Math.min(1, t * 6),
+        offset: t,
+      });
+    }
+
+    soundEngine.playCardDraw();
+    const anim = el.animate(frames, {
+      duration: 720,
+      easing: 'linear',
+      fill: 'forwards',
+    });
+    const landIdx = grid.playerHand.length - 1;
+    anim.onfinish = () => {
+      soundEngine.playCardDrawSettle();
+      setDrawFlight(null);
+      setLandedHandIdx(landIdx);
+    };
+    return () => {
+      anim.cancel();
+    };
+  }, [drawFlight, grid.playerHand.length]);
+
+  useEffect(() => {
+    if (landedHandIdx === null) return;
+    const id = window.setTimeout(() => setLandedHandIdx(null), 480);
+    return () => clearTimeout(id);
+  }, [landedHandIdx]);
 
   // Auto-center the 9-slot arena on Slot 5 (Center Hero) on narrow mobile/tablet viewports
   useEffect(() => {
@@ -421,6 +521,31 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     return true;
   };
 
+  const spawnSummonPortal = (
+    side: 'player' | 'enemy',
+    slot: number,
+    element: CardData['element']
+  ) => {
+    const el =
+      side === 'player' ? playerSlotRefs.current[slot] : enemySlotRefs.current[slot];
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const beam = getElementBeamColors(element);
+    const key = `summon-fx-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setSummonFx({
+      key,
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+      w: r.width,
+      h: r.height,
+      color: beam.color,
+      secondary: beam.secondary,
+    });
+    scheduleTimeout(() => {
+      setSummonFx((cur) => (cur && cur.key === key ? null : cur));
+    }, 1150);
+  };
+
   const executeSummon = (handIndex: number, slotIndex: number) => {
     if (phase !== 'player' || isPaused || resultSnapshot) return;
     const card = grid.playerHand[handIndex];
@@ -435,6 +560,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setGrid(res.nextState);
     setSelectedHandIdx(null);
     setDragSource(null);
+    spawnSummonPortal('player', slotIndex, card.element);
 
     scheduleTimeout(() => {
       const pos = getSlotCenter('player', slotIndex);
@@ -660,6 +786,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           working = sumRes.nextState;
           soundEngine.playCardSlam();
           setGrid(working);
+          spawnSummonPortal('enemy', summonSlot, summonCard.element);
           const pos = getSlotCenter('enemy', summonSlot);
           const beam = getElementBeamColors(summonCard.element);
           vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
@@ -1199,6 +1326,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
         {/* Bottom-Center: Symmetrical Fanned Player Hand */}
         <div
+          ref={handRef}
           data-testid="player-hand"
           className="w-full md:w-auto flex-1 flex items-end justify-center pb-0.5 min-w-0 overflow-x-auto md:overflow-visible no-scrollbar px-1 md:px-0"
           aria-label={`Player Hand (${grid.playerHand.length} cards)`}
@@ -1213,13 +1341,22 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               grid.summonsRemaining > 0 &&
               !isPaused &&
               !resultSnapshot;
+            const isHovered = hoveredHandIdx === idx;
+            const enlargeMode = settings.handPreviewMode === 'enlarge';
 
             return (
               <div
                 key={hKey}
-                className={`${idx > 0 ? '-ml-1 sm:-ml-2' : ''} hover:z-30 transition-transform duration-150 shrink-0`}
+                data-hand-idx={idx}
+                className={`${idx > 0 ? '-ml-1 sm:-ml-2' : ''} shrink-0 ${
+                  isHovered ? 'z-50 drop-shadow-[0_18px_26px_rgba(0,0,0,0.82)]' : 'hover:z-30'
+                } ${landedHandIdx === idx ? 'animate-draw-land' : ''}`}
                 style={{
-                  transform: `translateY(${lift}px) rotate(${deg}deg)`,
+                  transform: isHovered
+                    ? `translateY(-18px) rotate(0deg) scale(${enlargeMode ? 1.02 : 1.14})`
+                    : `translateY(${lift}px) rotate(${deg}deg)`,
+                  transition: 'transform 210ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  transformOrigin: 'bottom center',
                 }}
               >
                 <BattleCardTile
@@ -1234,6 +1371,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   draggable={canDragCard}
                   onDragStart={(e) => {
                     closeHoverImmediately();
+                    setHoveredHandIdx(null);
                     setSelectedAttackerSlot(null);
                     setDragSource({ type: 'hand', index: idx });
                     setSelectedHandIdx(idx);
@@ -1258,11 +1396,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                       label: 'PLAYER HAND',
                     })
                   }
-                  onMouseDown={closeHoverImmediately}
+                  onMouseDown={() => {
+                    setHoveredHandIdx(null);
+                    closeHoverImmediately();
+                  }}
                   onToggleEffect={() => toggleEffectKey(hKey)}
                   onClick={() => handleHandCardClick(idx)}
                   onDoubleClick={() => handleHandCardDoubleClick(idx)}
-                  onHoverStart={(el) =>
+                  onHoverStart={(el) => {
+                    setHoveredHandIdx(idx);
                     openHoverPreview(
                       {
                         key: hKey,
@@ -1274,9 +1416,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                         index: idx,
                       },
                       el
-                    )
-                  }
-                  onHoverEnd={scheduleHoverClose}
+                    );
+                  }}
+                  onHoverEnd={() => {
+                    setHoveredHandIdx((cur) => (cur === idx ? null : cur));
+                    scheduleHoverClose();
+                  }}
                   enlargeOnHover={settings.handPreviewMode === 'enlarge'}
                   ariaLabel={`Hand card ${card.name} (${card.attack} Attack, ${card.health} Health)`}
                 />
@@ -1352,6 +1497,115 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             effectOpen={Boolean(effectOpenKeys[hoverPreview.key])}
             onToggleEffect={() => toggleEffectKey(hoverPreview.key)}
           />
+        </div>
+      )}
+
+      {/* FLYING CARD DRAW OVERLAY (deck -> curved arc -> hand) */}
+      {drawFlight && (
+        <div
+          ref={drawFlightRef}
+          className="pointer-events-none fixed left-0 top-0 z-[60] animate-draw-flash"
+          style={{ opacity: 0, willChange: 'transform, opacity' }}
+        >
+          <div className="animate-draw-flip [transform-style:preserve-3d]">
+            <BattleCardTile card={drawFlight.card} cachedArtMap={cachedArtMap} variant="hand" />
+          </div>
+        </div>
+      )}
+
+      {/* 3D SUMMONING PORTAL & RIFT OVERLAY */}
+      {summonFx && (
+        <div
+          key={summonFx.key}
+          className="pointer-events-none fixed z-[45]"
+          style={{ left: summonFx.x, top: summonFx.y }}
+          aria-hidden="true"
+        >
+          <div
+            className="absolute left-0 top-0"
+            style={{
+              width: summonFx.w * 2.1,
+              height: summonFx.h * 1.35,
+              transform: 'translate(-50%, -50%)',
+            }}
+          >
+            {/* Light cast on nearby stone */}
+            <div
+              className="absolute inset-0 rounded-full"
+              style={{
+                background: `radial-gradient(ellipse at center, ${summonFx.secondary}66 0%, ${summonFx.color}26 40%, transparent 72%)`,
+              }}
+            />
+
+            {/* Rising energy beams */}
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span
+                key={`beam-${i}`}
+                className="summon-beam absolute rounded-full"
+                style={{
+                  left: `${18 + i * 16}%`,
+                  bottom: '50%',
+                  width: 3,
+                  height: summonFx.h * 1.1,
+                  background: `linear-gradient(to top, ${summonFx.color}00, ${summonFx.color}, ${summonFx.secondary}00)`,
+                  boxShadow: `0 0 10px ${summonFx.color}`,
+                  animationDelay: `${i * 45}ms`,
+                }}
+              />
+            ))}
+
+            {/* Portal ring */}
+            <div
+              className="summon-portal-ring absolute left-1/2 top-1/2 rounded-full border-2"
+              style={{
+                width: summonFx.w * 1.8,
+                height: summonFx.w * 1.8,
+                marginLeft: -summonFx.w * 0.9,
+                marginTop: -summonFx.w * 0.9,
+                borderColor: summonFx.color,
+                boxShadow: `0 0 26px ${summonFx.color}, inset 0 0 24px ${summonFx.secondary}`,
+              }}
+            >
+              <div
+                className="summon-portal-spin absolute inset-1.5 rounded-full border border-dashed"
+                style={{ borderColor: summonFx.secondary }}
+              />
+            </div>
+
+            {/* Impact shockwave */}
+            <div
+              className="summon-shockwave absolute left-1/2 top-1/2 rounded-full border-2"
+              style={{
+                width: summonFx.w * 1.7,
+                height: summonFx.w * 1.7,
+                marginLeft: -summonFx.w * 0.85,
+                marginTop: -summonFx.w * 0.85,
+                borderColor: summonFx.secondary,
+                boxShadow: `0 0 18px ${summonFx.color}`,
+              }}
+            />
+
+            {/* Elemental sparks */}
+            {Array.from({ length: 10 }).map((_, i) => {
+              const ang = (i / 10) * Math.PI * 2;
+              return (
+                <span
+                  key={`spark-${i}`}
+                  className="summon-spark absolute left-1/2 top-1/2 h-1.5 w-1.5 rounded-full"
+                  style={
+                    {
+                      background: summonFx.secondary,
+                      boxShadow: `0 0 8px ${summonFx.color}`,
+                      '--sx': `${Math.cos(ang) * summonFx.w * 0.95}px`,
+                      '--sy': `${Math.sin(ang) * summonFx.w * 0.5 - 30}px`,
+                      '--delay': `${i * 22}ms`,
+                      '--dur': `${640 + (i % 3) * 90}ms`,
+                    } as React.CSSProperties
+                  }
+                />
+              );
+            })}
+          </div>
         </div>
       )}
 
