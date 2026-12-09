@@ -701,14 +701,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const isDraggingActive = dragSource !== null || selectedHandIdx !== null;
   const hasReadyPlayerAttacker =
     phase === 'player' && grid.playerBoard.some((u) => u && !u.hasAttacked);
-  const isHealerCard = (card: CardData | undefined | null): boolean => {
-    if (!card) return false;
-    if (card.element === 'LIGHT' || card.element === 'EARTH') return true;
-    return (card.sockets || []).some((sid) => (POWER_SOCKETS[sid]?.healAmount ?? 0) > 0);
-  };
   const selectedAttackerUnit =
     selectedAttackerSlot !== null ? grid.playerBoard[selectedAttackerSlot] : null;
-  const selectedIsHealer = isHealerCard(selectedAttackerUnit?.card);
   const getTargetColor = (card: CardData | undefined | null): 'red' | 'green' | 'blue' | 'purple' => {
     if (!card) return 'red';
     const sockets = card.sockets || [];
@@ -719,6 +713,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     return 'red';
   };
   const selectedTargetColor = getTargetColor(selectedAttackerUnit?.card);
+  const selectedIsHealer = selectedTargetColor === 'green';
   const draggingBoardUnit =
     dragSource?.type === 'board' ? grid.playerBoard[dragSource.slot] : null;
   const canSummon =
