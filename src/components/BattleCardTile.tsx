@@ -57,6 +57,8 @@ interface BattleCardTileProps {
   /** Card can be played right now (summonable this turn) — draws a blue frame. */
   isPlayable?: boolean;
   isValidTarget?: boolean;
+  /** Color of the target diamonds when isValidTarget (red/green/blue/purple). */
+  targetColor?: 'red' | 'green' | 'blue' | 'purple';
   isSpent?: boolean;
   isDragOrigin?: boolean;
   canAcceptDrop?: boolean;
@@ -90,6 +92,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   isSelected = false,
   isPlayable = false,
   isValidTarget = false,
+  targetColor = 'red',
   isSpent = false,
   isDragOrigin = false,
   canAcceptDrop = false,
@@ -121,6 +124,14 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const displayAtk = attackOverride ?? card.attack;
   const isDamaged = displayHp < displayMaxHp;
   const isCritical = displayHp > 0 && displayHp <= displayMaxHp * 0.35;
+
+  const TARGET_DIAMOND_CLASS: Record<string, string> = {
+    red: 'w-2.5 h-2.5 opacity-100 bg-red-500 border border-red-200 shadow-[0_0_10px_#ef4444] scale-110',
+    green: 'w-2.5 h-2.5 opacity-100 bg-emerald-500 border border-emerald-200 shadow-[0_0_10px_#22c55e] scale-110',
+    blue: 'w-2.5 h-2.5 opacity-100 bg-blue-500 border border-blue-200 shadow-[0_0_10px_#3b82f6] scale-110',
+    purple: 'w-2.5 h-2.5 opacity-100 bg-purple-500 border border-purple-200 shadow-[0_0_10px_#a855f7] scale-110',
+  };
+  const targetDiamondClass = TARGET_DIAMOND_CLASS[targetColor] || TARGET_DIAMOND_CLASS.red;
 
   const isHero = variant === 'hero';
   const isSummonedMonster = variant === 'board';
@@ -316,11 +327,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -left-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110 transition-all duration-200"
+            className={`pointer-events-none absolute -left-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${targetDiamondClass}`}
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110 transition-all duration-200"
+            className={`pointer-events-none absolute -right-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${targetDiamondClass}`}
           />
                 </>
       )}
@@ -541,11 +552,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110 transition-all duration-200"
+            className={`pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${targetDiamondClass}`}
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110 transition-all duration-200"
+            className={`pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${targetDiamondClass}`}
           />
         </>
       )}

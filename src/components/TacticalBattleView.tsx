@@ -709,6 +709,16 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const selectedAttackerUnit =
     selectedAttackerSlot !== null ? grid.playerBoard[selectedAttackerSlot] : null;
   const selectedIsHealer = isHealerCard(selectedAttackerUnit?.card);
+  const getTargetColor = (card: CardData | undefined | null): 'red' | 'green' | 'blue' | 'purple' => {
+    if (!card) return 'red';
+    const sockets = card.sockets || [];
+    if (sockets.some((sid) => sid === 'poison' || sid === 'curse')) return 'purple';
+    if (sockets.some((sid) => (POWER_SOCKETS[sid]?.healAmount ?? 0) > 0)) return 'green';
+    if (card.element === 'LIGHT' || card.element === 'EARTH') return 'green';
+    if (card.element === 'DARK' || card.element === 'POISON / DARK') return 'blue';
+    return 'red';
+  };
+  const selectedTargetColor = getTargetColor(selectedAttackerUnit?.card);
   const draggingBoardUnit =
     dragSource?.type === 'board' ? grid.playerBoard[dragSource.slot] : null;
   const canSummon =
@@ -877,6 +887,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     (selectedAttackerSlot !== null ||
                       (Boolean(draggingBoardUnit) && !draggingBoardUnit?.hasAttacked))
                   }
+                  targetColor={selectedTargetColor}
                   isDraggingActive={isDraggingActive}
                   animState={
                     hitSlot?.side === 'enemy' && hitSlot.slot === idx
@@ -1009,6 +1020,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     selectedAttackerSlot !== idx &&
                     unit.currentHealth > 0
                   }
+                  targetColor={selectedTargetColor}
                   isSpent={unit.hasAttacked}
                   isDragOrigin={dragSource?.type === 'board' && dragSource.slot === idx}
                   canAcceptDrop={
