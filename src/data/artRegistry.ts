@@ -3,6 +3,10 @@ import type { ArtPresetKey } from '../types/game';
 export const BUNDLED_ART_URLS = {
   menuBg: '/src/assets/images/menu_dragon_bg_1796799136155.jpg',
   arenaBg: '/src/assets/images/battle_cavern_bg_1796799135508.jpg',
+  cardBack: '/src/assets/images/card_back_ornate_1796811231060.jpg',
+  deckEnemy: '/src/assets/images/deck_pile_enemy_1796811230999.jpg',
+  deckPlayer: '/src/assets/images/deck_pile_player_1796811231491.jpg',
+  graveyardPile: '/src/assets/images/graveyard_pile_skull_1796811231960.jpg',
 } as const;
 
 export const BUNDLED_CARD_ART: Partial<Record<ArtPresetKey, string>> = {
@@ -12,7 +16,7 @@ export const BUNDLED_CARD_ART: Partial<Record<ArtPresetKey, string>> = {
   'solar-valkyrie': '/src/assets/images/art_solar_valkyrie_1796799138209.jpg',
 };
 
-export const AI_ART_PROMPTS: Record<string, { prompt: string; aspectRatio: '1:1' | '16:9' }> = {
+export const AI_ART_PROMPTS: Record<string, { prompt: string; aspectRatio: '1:1' | '16:9' | '3:4' }> = {
   'bg-menu': {
     aspectRatio: '16:9',
     prompt:
@@ -22,6 +26,26 @@ export const AI_ART_PROMPTS: Record<string, { prompt: string; aspectRatio: '1:1'
     aspectRatio: '16:9',
     prompt:
       'Moody underground dark fantasy cavern battlefield arena with cracked obsidian stone floor, glowing runes, torches, and dramatic rim lighting',
+  },
+  'card-back': {
+    aspectRatio: '3:4',
+    prompt:
+      'Intricate dark fantasy trading card back featuring obsidian slate, hammered antiqued bronze and gold filigree corners, and a central embossed coiled dragon and arcane rune crest',
+  },
+  'deck-enemy': {
+    aspectRatio: '3:4',
+    prompt:
+      'Dark fantasy enemy deck top plate featuring charred ironwood, antiqued bronze filigree, and a fiery amber-orange gemstone clutched by dragon claws',
+  },
+  'deck-player': {
+    aspectRatio: '3:4',
+    prompt:
+      'Dark fantasy player deck top plate featuring weathered slate and bronze filigree framing a luminous sapphire-blue arcane rune diamond crystal',
+  },
+  'graveyard-pile': {
+    aspectRatio: '3:4',
+    prompt:
+      'Gothic dark fantasy graveyard stone slab with carved granite filigree, a sculpted silver skull emblem, and faint violet underworld mist wisps',
   },
   'shadow-fiend': {
     aspectRatio: '1:1',

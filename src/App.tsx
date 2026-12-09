@@ -11,6 +11,7 @@ import {
 import { AI_ART_PROMPTS } from './data/artRegistry';
 import {
   getAllCachedArt,
+  removeCachedArt,
   requestGeneratedArt,
   setCachedArt,
 } from './utils/imageCache';
@@ -91,6 +92,20 @@ export default function App() {
     const url = await requestGeneratedArt(prompt || spec?.prompt || key, ratio);
     await setCachedArt(key, url);
     setCachedArtMap((prev) => ({ ...prev, [key]: url }));
+  }, []);
+
+  const handleUploadArtKey = useCallback(async (key: string, dataUrl: string) => {
+    await setCachedArt(key, dataUrl);
+    setCachedArtMap((prev) => ({ ...prev, [key]: dataUrl }));
+  }, []);
+
+  const handleResetArtKey = useCallback(async (key: string) => {
+    await removeCachedArt(key);
+    setCachedArtMap((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   }, []);
 
   const handleUpdateSettings = (next: GameSettings) => {
@@ -178,6 +193,8 @@ export default function App() {
           cards={cards}
           cachedArtMap={cachedArtMap}
           onRegenerateArt={handleRegenerateArt}
+          onUploadArtKey={handleUploadArtKey}
+          onResetArtKey={handleResetArtKey}
           onBack={() => setScreen('title')}
           onDeleteCustomCard={handleDeleteCustomCard}
         />

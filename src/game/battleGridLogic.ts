@@ -293,6 +293,47 @@ export function summonCardToSlot(
   return { nextState, summoned: true, events };
 }
 
+export function moveOrSwapBoardUnit(
+  state: BattleGridState,
+  side: 'player' | 'enemy',
+  fromSlot: number,
+  toSlot: number
+): {
+  nextState: BattleGridState;
+  moved: boolean;
+  action: 'move' | 'swap' | 'none';
+} {
+  if (
+    fromSlot < 0 ||
+    fromSlot >= GRID_SLOT_COUNT ||
+    toSlot < 0 ||
+    toSlot >= GRID_SLOT_COUNT ||
+    fromSlot === toSlot
+  ) {
+    return { nextState: state, moved: false, action: 'none' };
+  }
+
+  const board = side === 'player' ? [...state.playerBoard] : [...state.enemyBoard];
+  const sourceUnit = board[fromSlot];
+  if (!sourceUnit || sourceUnit.currentHealth <= 0) {
+    return { nextState: state, moved: false, action: 'none' };
+  }
+
+  const targetUnit = board[toSlot];
+  board[toSlot] = sourceUnit;
+  board[fromSlot] = targetUnit;
+
+  return {
+    nextState: {
+      ...state,
+      playerBoard: side === 'player' ? board : state.playerBoard,
+      enemyBoard: side === 'player' ? state.enemyBoard : board,
+    },
+    moved: true,
+    action: targetUnit ? 'swap' : 'move',
+  };
+}
+
 export function resolveBoardUnitAttack(
   state: BattleGridState,
   attackerSide: 'player' | 'enemy',

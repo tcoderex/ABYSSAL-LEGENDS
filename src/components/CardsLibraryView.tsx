@@ -4,14 +4,18 @@ import {
   BookOpen,
   Grid,
   HelpCircle,
+  Image as ImageIcon,
+  RotateCcw,
   Search,
   Shuffle,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import type { CardData, ElementType, RarityTier } from '../types/game';
 import { GameCard } from './GameCard';
 import { POWER_SOCKETS } from '../data/powerSockets';
+import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
 import { PowerSocketIcon } from './PowerSocketIcon';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -19,16 +23,65 @@ interface CardsLibraryViewProps {
   cards: CardData[];
   cachedArtMap: Record<string, string>;
   onRegenerateArt: (key: string, prompt: string) => Promise<void>;
+  onUploadArtKey?: (key: string, dataUrl: string) => Promise<void>;
+  onResetArtKey?: (key: string) => Promise<void>;
   onBack: () => void;
   onDeleteCustomCard?: (cardId: string) => void;
 }
 
-type LibraryMode = 'tutorial' | 'all';
+type LibraryMode = 'tutorial' | 'all' | 'arena-art';
+
+const ARENA_ART_ASSETS = [
+  {
+    key: 'card-back',
+    title: 'Ornate Card Back',
+    subtitle: 'Opponent hand & face-down dragon crest card back',
+    fallbackUrl: BUNDLED_ART_URLS.cardBack,
+    frameAspect: 'aspect-[3/4] max-w-[170px]',
+  },
+  {
+    key: 'deck-enemy',
+    title: 'Enemy Deck Pile',
+    subtitle: 'Charred ironwood & fiery amber opponent deck crest',
+    fallbackUrl: BUNDLED_ART_URLS.deckEnemy,
+    frameAspect: 'aspect-[3/4] max-w-[170px]',
+  },
+  {
+    key: 'deck-player',
+    title: 'Player Deck Pile',
+    subtitle: 'Weathered bronze & luminous sapphire rune deck crest',
+    fallbackUrl: BUNDLED_ART_URLS.deckPlayer,
+    frameAspect: 'aspect-[3/4] max-w-[170px]',
+  },
+  {
+    key: 'graveyard-pile',
+    title: 'Graveyard Tomb',
+    subtitle: 'Gothic carved skull stone slab with dark violet mist',
+    fallbackUrl: BUNDLED_ART_URLS.graveyardPile,
+    frameAspect: 'aspect-[3/4] max-w-[170px]',
+  },
+  {
+    key: 'bg-arena',
+    title: 'Battlefield Cavern Backdrop',
+    subtitle: 'Dark underground arena stone floor & rim-lit cavern',
+    fallbackUrl: BUNDLED_ART_URLS.arenaBg,
+    frameAspect: 'aspect-video w-full',
+  },
+  {
+    key: 'bg-menu',
+    title: 'Main Menu Dragon Backdrop',
+    subtitle: 'Title screen crystal-horned shadow beast artwork',
+    fallbackUrl: BUNDLED_ART_URLS.menuBg,
+    frameAspect: 'aspect-video w-full',
+  },
+] as const;
 
 export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   cards,
   cachedArtMap,
   onRegenerateArt,
+  onUploadArtKey,
+  onResetArtKey,
   onBack,
   onDeleteCustomCard,
 }) => {
@@ -86,6 +139,39 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     } finally {
       setRegenBusyKey(null);
     }
+  };
+
+  const handleRegenAssetArt = async (key: string, title: string) => {
+    soundEngine.playClick();
+    setRegenError(null);
+    setRegenBusyKey(key);
+    try {
+      const prompt = AI_ART_PROMPTS[key]?.prompt || title;
+      await onRegenerateArt(key, prompt);
+    } catch (err) {
+      setRegenError(err instanceof Error ? err.message : `Failed to paint ${title}.`);
+    } finally {
+      setRegenBusyKey(null);
+    }
+  };
+
+  const handleFileUpload = (key: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onUploadArtKey) return;
+    setRegenError(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      if (typeof reader.result === 'string') {
+        try {
+          await onUploadArtKey(key, reader.result);
+          soundEngine.playCardOverlay();
+        } catch {
+          setRegenError('Failed to save uploaded artwork.');
+        }
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -146,6 +232,22 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
           >
             <Grid className="w-4 h-4" />
             Show All Cards ({cards.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClick();
+              setMode('arena-art');
+            }}
+            className={`px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer whitespace-nowrap transition-all ${
+              mode === 'arena-art'
+                ? 'btn-bronze-gold text-amber-100 ring-2 ring-amber-300/60'
+                : 'btn-bronze-stone text-[#cfc2ab]'
+            }`}
+          >
+            <ImageIcon className="w-4 h-4" />
+            Arena &amp; Pile Art
           </button>
         </div>
       </div>
@@ -408,6 +510,112 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {mode === 'arena-art' && (
+          <div className="space-y-6">
+            <div className="fantasy-panel rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-lg font-bold tracking-wider text-[#f5d28c]">
+                  ARENA, CARD BACK, DECK &amp; GRAVEYARD ARTWORK
+                </h2>
+                <p className="text-sm text-[#c8b99f]">
+                  Regenerate dark-fantasy illustrations via Gemini AI or upload custom artwork stored locally across sessions.
+                </p>
+              </div>
+              {regenError && (
+                <p className="text-xs text-rose-300 font-semibold">{regenError}</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {ARENA_ART_ASSETS.map((asset) => {
+                const isCustomCached = Boolean(cachedArtMap[asset.key]);
+                const resolvedSrc = cachedArtMap[asset.key] || asset.fallbackUrl;
+                const isBusy = regenBusyKey === asset.key;
+
+                return (
+                  <div
+                    key={asset.key}
+                    className="fantasy-panel rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-display text-base font-bold tracking-wider text-[#f3cf88]">
+                            {asset.title}
+                          </h3>
+                          <p className="text-xs text-[#b5a58d]">{asset.subtitle}</p>
+                        </div>
+                        <span
+                          className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            isCustomCached
+                              ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                              : 'bg-[#1a1612] text-[#b9a78e] border-[#5f4a2e]'
+                          }`}
+                        >
+                          {isCustomCached ? 'Cached Custom' : 'Bundled'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-center rounded-lg bg-[#090b10] border border-[#4a3a26] p-3 min-h-[190px]">
+                        <div
+                          className={`relative overflow-hidden rounded-lg border-2 border-[#7b603b] shadow-[0_12px_26px_rgba(0,0,0,0.8)] ${asset.frameAspect}`}
+                        >
+                          <img
+                            src={resolvedSrc}
+                            alt={asset.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleRegenAssetArt(asset.key, asset.title)}
+                        className="flex-1 min-w-[130px] btn-bronze-gold px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {isBusy ? 'Painting AI...' : 'Regenerate AI'}
+                      </button>
+
+                      {onUploadArtKey && (
+                        <label className="btn-bronze-stone px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer">
+                          <Upload className="w-3.5 h-3.5 text-amber-300" />
+                          Upload
+                          <input
+                            type="file"
+                            accept="image/*"
+                            aria-label={`Upload custom art for ${asset.title}`}
+                            onChange={(e) => handleFileUpload(asset.key, e)}
+                            className="sr-only"
+                          />
+                        </label>
+                      )}
+
+                      {isCustomCached && onResetArtKey && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playClick();
+                            void onResetArtKey(asset.key);
+                          }}
+                          aria-label={`Reset ${asset.title} art to default`}
+                          className="btn-bronze-crimson px-2.5 py-2 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </main>

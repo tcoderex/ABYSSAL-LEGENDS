@@ -6,6 +6,7 @@ import {
   checkBattleGridVictory,
   createInitialBattleGridState,
   GRID_SLOT_COUNT,
+  moveOrSwapBoardUnit,
   pickEnemyAttackPair,
   pickEnemySummonSlot,
   resolveBoardUnitAttack,
@@ -84,4 +85,31 @@ test('AI picks strategic summon slot, targets player units, and beginNextPlayerT
   assert.equal(nextTurn.playerBoard[4]?.hasAttacked, false);
   assert.equal(nextTurn.playerHand.length, 5); // drew 1 back up from 4 -> 5
   assert.equal(nextTurn.playerDeck.length, 19);
+});
+
+test('moveOrSwapBoardUnit moves units to empty slots and swaps occupied slots across all 9 fields', () => {
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  // Summon a monster to slot 2 (index 2)
+  state = summonCardToSlot(state, 'player', 0, 2, 'p-unit-a').nextState;
+  const summonedCardId = state.playerBoard[2]!.card.id;
+
+  // Move monster from slot 2 -> empty slot 7
+  const movedRes = moveOrSwapBoardUnit(state, 'player', 2, 7);
+  assert.equal(movedRes.moved, true);
+  assert.equal(movedRes.action, 'move');
+  assert.equal(movedRes.nextState.playerBoard[2], null);
+  assert.equal(movedRes.nextState.playerBoard[7]?.card.id, summonedCardId);
+
+  // Swap monster in slot 7 with commander in slot 4
+  const swapRes = moveOrSwapBoardUnit(movedRes.nextState, 'player', 7, 4);
+  assert.equal(swapRes.moved, true);
+  assert.equal(swapRes.action, 'swap');
+  assert.equal(swapRes.nextState.playerBoard[4]?.card.id, summonedCardId);
+  assert.equal(swapRes.nextState.playerBoard[7]?.card.id, 'card-shadow-fiend');
+  assert.equal(swapRes.nextState.playerBoard[7]?.isCommander, true);
+
+  // Reject no-op or out-of-range
+  const invalidRes = moveOrSwapBoardUnit(swapRes.nextState, 'player', 0, 4);
+  assert.equal(invalidRes.moved, false);
+  assert.equal(invalidRes.action, 'none');
 });

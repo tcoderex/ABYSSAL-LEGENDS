@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Home, LogOut, Play, RotateCcw, Skull, Swords, Trophy } from 'lucide-react';
+import { Home, LogOut, Play, RotateCcw, Skull, Swords, Trophy, X } from 'lucide-react';
 import type {
   BattleGridSnapshot,
   CardData,
@@ -12,6 +12,7 @@ import {
   createInitialBattleGridState,
   drawCardForSide,
   getElementBeamColors,
+  moveOrSwapBoardUnit,
   pickEnemyAttackPair,
   pickEnemySummonSlot,
   resolveBoardUnitAttack,
@@ -104,15 +105,34 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [resultSnapshot, setResultSnapshot] = useState<BattleGridSnapshot | null>(null);
 
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
-  const [draggingHandIdx, setDraggingHandIdx] = useState<number | null>(null);
+  const [dragSource, setDragSource] = useState<
+    { type: 'hand'; index: number } | { type: 'board'; slot: number } | null
+  >(null);
   const [selectedAttackerSlot, setSelectedAttackerSlot] = useState<number | null>(null);
   const [effectOpenKeys, setEffectOpenKeys] = useState<Record<string, boolean>>({});
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewTarget | null>(null);
+  const [inspectedCardPreview, setInspectedCardPreview] = useState<{
+    key: string;
+    card: CardData;
+    currentHealth: number;
+    maxHealth: number;
+    attack: number;
+    label: string;
+  } | null>(null);
   const [hitSlot, setHitSlot] = useState<{ side: 'player' | 'enemy'; slot: number } | null>(null);
   const [attackingSlot, setAttackingSlot] = useState<{ side: 'player' | 'enemy'; slot: number } | null>(null);
   const [arenaShake, setArenaShake] = useState(false);
+  const [inspectGraveyard, setInspectGraveyard] = useState<'player' | 'enemy' | null>(null);
+  const [deckPulse, setDeckPulse] = useState<{ player: boolean; enemy: boolean }>({
+    player: false,
+    enemy: false,
+  });
+  const [graveyardPulse, setGraveyardPulse] = useState<{ player: boolean; enemy: boolean }>({
+    player: false,
+    enemy: false,
+  });
   const [combatLog, setCombatLog] = useState<string>(
-    'Drag, double-click, or click Hand to summon.'
+    'Drag cards across fields, right-click to preview.'
   );
 
   const vfxRef = useRef<BattleVfxHandle | null>(null);
@@ -123,6 +143,47 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const hoverOpenTimerRef = useRef<number | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
   const uidCounterRef = useRef(1);
+  const prevPileCountsRef = useRef({
+    pDeck: grid.playerDeck.length,
+    eDeck: grid.enemyDeck.length,
+    pGy: grid.playerGraveyard.length,
+    eGy: grid.enemyGraveyard.length,
+  });
+
+  useEffect(() => {
+    const prev = prevPileCountsRef.current;
+    const pDeckChanged = grid.playerDeck.length < prev.pDeck;
+    const eDeckChanged = grid.enemyDeck.length < prev.eDeck;
+    const pGyChanged = grid.playerGraveyard.length > prev.pGy;
+    const eGyChanged = grid.enemyGraveyard.length > prev.eGy;
+
+    prevPileCountsRef.current = {
+      pDeck: grid.playerDeck.length,
+      eDeck: grid.enemyDeck.length,
+      pGy: grid.playerGraveyard.length,
+      eGy: grid.enemyGraveyard.length,
+    };
+
+    const timers: number[] = [];
+    if (pDeckChanged || eDeckChanged) {
+      setDeckPulse({ player: pDeckChanged, enemy: eDeckChanged });
+      timers.push(window.setTimeout(() => setDeckPulse({ player: false, enemy: false }), 580));
+    }
+    if (pGyChanged || eGyChanged) {
+      setGraveyardPulse({ player: pGyChanged, enemy: eGyChanged });
+      timers.push(
+        window.setTimeout(() => setGraveyardPulse({ player: false, enemy: false }), 1150)
+      );
+    }
+    return () => {
+      timers.forEach((id) => clearTimeout(id));
+    };
+  }, [
+    grid.playerDeck.length,
+    grid.enemyDeck.length,
+    grid.playerGraveyard.length,
+    grid.enemyGraveyard.length,
+  ]);
 
   const scheduleTimeout = (fn: () => void, ms: number) => {
     const id = window.setTimeout(fn, ms);
@@ -167,6 +228,16 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (resultSnapshot) return;
+      if (e.key === 'Escape' && inspectedCardPreview) {
+        e.preventDefault();
+        setInspectedCardPreview(null);
+        return;
+      }
+      if (e.key === 'Escape' && inspectGraveyard) {
+        e.preventDefault();
+        setInspectGraveyard(null);
+        return;
+      }
       if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
         e.preventDefault();
         setHoverPreview(null);
@@ -175,7 +246,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [resultSnapshot]);
+  }, [resultSnapshot, inspectedCardPreview, inspectGraveyard]);
 
   const cancelHoverTimers = () => {
     if (hoverOpenTimerRef.current !== null) {
@@ -192,9 +263,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     target: Omit<HoverPreviewTarget, 'rect'>,
     anchorEl: HTMLElement
   ) => {
-    if (phase !== 'player' || isPaused || resultSnapshot) return;
-    if (draggingHandIdx !== null) return;
-    // Only spawn the large detailed GameCard zoom popup for Hand cards (field units scale & inspect in-place)
+    if (phase !== 'player' || isPaused || resultSnapshot || inspectedCardPreview) return;
+    if (dragSource !== null) return;
+    // Only spawn the large detailed GameCard zoom popup for Hand cards (field units use right-click preview)
     if (target.source !== 'hand') return;
 
     cancelHoverTimers();
@@ -287,11 +358,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setPhase('player');
     setIsPaused(false);
     setResultSnapshot(null);
+    setInspectedCardPreview(null);
+    setInspectGraveyard(null);
     setSelectedHandIdx(null);
-    setDraggingHandIdx(null);
+    setDragSource(null);
     setSelectedAttackerSlot(null);
     setHitSlot(null);
-    setCombatLog('Drag, double-click, or click Hand to summon.');
+    setCombatLog('Drag cards across fields, right-click to preview.');
   };
 
   const finishIfEnded = (stateToCheck: BattleGridState): boolean => {
@@ -323,7 +396,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     closeHoverImmediately();
     setGrid(res.nextState);
     setSelectedHandIdx(null);
-    setDraggingHandIdx(null);
+    setDragSource(null);
 
     scheduleTimeout(() => {
       const pos = getSlotCenter('player', slotIndex);
@@ -346,6 +419,61 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     scheduleTimeout(() => {
       finishIfEnded(res.nextState);
     }, 360);
+  };
+
+  const handleMoveOrSwapSlot = (fromSlot: number, toSlot: number) => {
+    if (phase !== 'player' || isPaused || resultSnapshot) return;
+    const movingUnit = grid.playerBoard[fromSlot];
+    const targetUnit = grid.playerBoard[toSlot];
+    const res = moveOrSwapBoardUnit(grid, 'player', fromSlot, toSlot);
+    if (!res.moved || !movingUnit) return;
+
+    soundEngine.playCardSlam();
+    closeHoverImmediately();
+    setGrid(res.nextState);
+    setSelectedAttackerSlot(null);
+    setSelectedHandIdx(null);
+    setDragSource(null);
+
+    const pos = getSlotCenter('player', toSlot);
+    const beam = getElementBeamColors(movingUnit.card.element);
+    vfxRef.current?.spawnShockwave(pos.x, pos.y, beam.color);
+
+    if (res.action === 'swap' && targetUnit) {
+      setCombatLog(
+        `Swapped ${movingUnit.card.name} (Slot ${toSlot + 1}) with ${targetUnit.card.name} (Slot ${fromSlot + 1}).`
+      );
+    } else {
+      setCombatLog(`Repositioned ${movingUnit.card.name} to Slot ${toSlot + 1}.`);
+    }
+  };
+
+  const parseDragPayload = (
+    e: React.DragEvent<HTMLElement>
+  ): { type: 'hand'; index: number } | { type: 'board'; slot: number } | null => {
+    const jsonRaw = e.dataTransfer.getData('application/x-abyssal-drag');
+    if (jsonRaw) {
+      try {
+        const parsed = JSON.parse(jsonRaw) as { type?: string; index?: number; slot?: number };
+        if (parsed.type === 'hand' && typeof parsed.index === 'number') {
+          return { type: 'hand', index: parsed.index };
+        }
+        if (parsed.type === 'board' && typeof parsed.slot === 'number') {
+          return { type: 'board', slot: parsed.slot };
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+    const plain = e.dataTransfer.getData('text/plain');
+    if (plain.startsWith('board:')) {
+      const slot = Number(plain.slice(6));
+      if (!Number.isNaN(slot)) return { type: 'board', slot };
+    } else if (plain !== '') {
+      const idx = Number(plain);
+      if (!Number.isNaN(idx)) return { type: 'hand', index: idx };
+    }
+    return dragSource;
   };
 
   const handleHandCardClick = (handIndex: number) => {
@@ -379,41 +507,26 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     executeSummon(selectedHandIdx, slotIndex);
   };
 
-  const handleDropOnSlot = (slotIndex: number, e: React.DragEvent<HTMLButtonElement>) => {
-    const rawIdx = e.dataTransfer.getData('text/plain');
-    const parsedIdx = rawIdx !== '' ? Number(rawIdx) : draggingHandIdx;
-    if (parsedIdx === null || Number.isNaN(parsedIdx)) return;
-    executeSummon(parsedIdx, slotIndex);
+  const handleDropOnPlayerSlot = (slotIndex: number, e: React.DragEvent<HTMLElement>) => {
+    const payload = parseDragPayload(e);
+    setDragSource(null);
+    if (!payload) return;
+    if (payload.type === 'hand') {
+      executeSummon(payload.index, slotIndex);
+    } else if (payload.type === 'board') {
+      handleMoveOrSwapSlot(payload.slot, slotIndex);
+    }
   };
 
-  const handlePlayerBoardCardClick = (slotIndex: number) => {
+  const executeBoardAttack = (attackerSlot: number, targetSlot: number) => {
     if (phase !== 'player' || isPaused || resultSnapshot) return;
-    closeHoverImmediately();
-    const unit = grid.playerBoard[slotIndex];
-    if (!unit) return;
-    setSelectedHandIdx(null);
-    if (unit.hasAttacked) {
-      setCombatLog(`${unit.card.name} already attacked this turn.`);
-      return;
-    }
-    setSelectedAttackerSlot((prev) => (prev === slotIndex ? null : slotIndex));
-    setCombatLog(`Selected ${unit.card.name} — click any Enemy card on the top row to attack!`);
-  };
-
-  const handleEnemyBoardCardClick = (targetSlot: number) => {
-    if (phase !== 'player' || isPaused || resultSnapshot) return;
-    closeHoverImmediately();
-    if (selectedAttackerSlot === null) {
-      setCombatLog('Click a ready unit on your Player Row first to choose an attacker.');
-      return;
-    }
-
-    const attacker = grid.playerBoard[selectedAttackerSlot];
-    const res = resolveBoardUnitAttack(grid, 'player', selectedAttackerSlot, targetSlot);
+    const attacker = grid.playerBoard[attackerSlot];
+    const res = resolveBoardUnitAttack(grid, 'player', attackerSlot, targetSlot);
     if (!res.event || !attacker) return;
 
     setGrid(res.nextState);
     setSelectedAttackerSlot(null);
+    setDragSource(null);
     playHitVfx(res.event, attacker.card.element);
     setCombatLog(
       `${attacker.card.name} struck for ${res.event.damage} damage${res.event.ko ? ' (KO!)' : ''}!`
@@ -424,12 +537,58 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     }, 420);
   };
 
+  const handlePlayerBoardCardClick = (slotIndex: number) => {
+    if (phase !== 'player' || isPaused || resultSnapshot) return;
+    closeHoverImmediately();
+    const unit = grid.playerBoard[slotIndex];
+    if (!unit) return;
+    setSelectedHandIdx(null);
+    if (unit.hasAttacked) {
+      setCombatLog(`${unit.card.name} already attacked this turn — drag it to reposition.`);
+      return;
+    }
+    setSelectedAttackerSlot((prev) => (prev === slotIndex ? null : slotIndex));
+    setCombatLog(
+      `Selected ${unit.card.name} — click or drag onto an Enemy card to attack, or drag to any Player slot.`
+    );
+  };
+
+  const handleEnemyBoardCardClick = (targetSlot: number) => {
+    if (phase !== 'player' || isPaused || resultSnapshot) return;
+    closeHoverImmediately();
+    if (selectedAttackerSlot === null) {
+      setCombatLog('Click a ready unit on your Player Row first, or right-click any card to preview.');
+      return;
+    }
+    executeBoardAttack(selectedAttackerSlot, targetSlot);
+  };
+
+  const handleDropOnEnemyCard = (targetSlot: number, e: React.DragEvent<HTMLDivElement>) => {
+    const payload = parseDragPayload(e);
+    setDragSource(null);
+    if (!payload || payload.type !== 'board') return;
+    executeBoardAttack(payload.slot, targetSlot);
+  };
+
+  const openRightClickPreview = (params: {
+    key: string;
+    card: CardData;
+    currentHealth: number;
+    maxHealth: number;
+    attack: number;
+    label: string;
+  }) => {
+    closeHoverImmediately();
+    soundEngine.playCardOverlay();
+    setInspectedCardPreview(params);
+  };
+
   const handleEndTurn = () => {
     if (phase !== 'player' || isPaused || resultSnapshot) return;
     soundEngine.playClick();
     closeHoverImmediately();
     setSelectedHandIdx(null);
-    setDraggingHandIdx(null);
+    setDragSource(null);
     setSelectedAttackerSlot(null);
     setPhase('enemy');
     setCombatLog('Enemy Turn — Dark forces advance...');
@@ -522,11 +681,16 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   };
 
   const arenaBgSrc = cachedArtMap['bg-arena'] || BUNDLED_ART_URLS.arenaBg;
+  const isDraggingHand = dragSource?.type === 'hand';
+  const isDraggingBoard = dragSource?.type === 'board';
+  const draggingBoardUnit =
+    dragSource?.type === 'board' ? grid.playerBoard[dragSource.slot] : null;
   const canSummon =
     phase === 'player' &&
-    (selectedHandIdx !== null || draggingHandIdx !== null) &&
+    (selectedHandIdx !== null || isDraggingHand) &&
     grid.summonsRemaining > 0 &&
     !isPaused;
+  const canMoveBoard = phase === 'player' && isDraggingBoard && !isPaused;
   const zoomPos = hoverPreview ? computeZoomPreviewPosition(hoverPreview) : null;
 
   return (
@@ -546,7 +710,24 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         className="pointer-events-none fixed inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 48%, rgba(8,10,14,0.14) 0%, rgba(7,8,11,0.72) 100%)',
+            'radial-gradient(circle at 50% 48%, rgba(8,10,14,0.12) 0%, rgba(7,8,11,0.74) 100%)',
+        }}
+      />
+
+      {/* Atmospheric Cavern Torchlight Rim Glows */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed -left-16 top-[22%] w-64 h-64 rounded-full blur-2xl animate-torch-flicker"
+        style={{
+          background: 'radial-gradient(circle, rgba(249,115,22,0.34) 0%, transparent 70%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed -right-16 top-[22%] w-64 h-64 rounded-full blur-2xl animate-torch-flicker"
+        style={{
+          animationDelay: '1.3s',
+          background: 'radial-gradient(circle, rgba(249,115,22,0.34) 0%, transparent 70%)',
         }}
       />
 
@@ -574,7 +755,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       {/* TOP EDGE & TOP ROW: Enemy Deck | Turn Banner overlapping Enemy Hand | Enemy Graveyard */}
       <header className="relative z-30 pt-1 pl-2.5 pr-10 md:px-6 flex items-start justify-between gap-2 shrink-0">
         <div className="hidden md:flex">
-          <DeckPileWidget side="enemy" count={grid.enemyDeck.length} />
+          <DeckPileWidget
+            side="enemy"
+            count={grid.enemyDeck.length}
+            cachedArtMap={cachedArtMap}
+            pulse={deckPulse.enemy}
+          />
         </div>
         <div className="md:hidden px-2 py-1 rounded bg-[#181310]/90 border border-[#d18a3f]/75 text-[10px] font-display font-bold text-[#f3ead8] font-mono-nums whitespace-nowrap shrink-0 mt-1">
           DK {grid.enemyDeck.length}
@@ -605,7 +791,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   className={idx > 0 ? '-ml-2 sm:-ml-2.5' : ''}
                   style={{ transform: `translateY(${arcY}px) rotate(${deg}deg)` }}
                 >
-                  <OrnateCardBack />
+                  <OrnateCardBack cachedArtMap={cachedArtMap} />
                 </div>
               );
             })}
@@ -613,24 +799,38 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         </div>
 
         <div className="hidden md:flex">
-          <GraveyardPileWidget side="enemy" count={grid.enemyGraveyard.length} />
+          <GraveyardPileWidget
+            side="enemy"
+            count={grid.enemyGraveyard.length}
+            cachedArtMap={cachedArtMap}
+            pulse={graveyardPulse.enemy}
+            onClick={() => setInspectGraveyard('enemy')}
+          />
         </div>
-        <div className="md:hidden px-2 py-1 rounded bg-[#181310]/90 border border-[#7b7585]/80 text-[10px] font-display font-bold text-[#cfc6d8] font-mono-nums whitespace-nowrap shrink-0 mt-1">
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.playClick();
+            setInspectGraveyard('enemy');
+          }}
+          aria-label={`Inspect Enemy Graveyard (${grid.enemyGraveyard.length} cards)`}
+          className="md:hidden px-2 py-1 rounded bg-[#181310]/90 border border-[#7b7585]/80 text-[10px] font-display font-bold text-[#cfc6d8] font-mono-nums whitespace-nowrap shrink-0 mt-1 cursor-pointer"
+        >
           GY {grid.enemyGraveyard.length}
-        </div>
+        </button>
       </header>
 
       {/* MIDDLE: MIRRORED 9-SLOT ARENA + CENTER CARVED STONE BATTLEFIELD DIVIDER */}
-      <main className="relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center px-1 sm:px-3 py-0.5">
+      <main className="relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center px-1 sm:px-3 py-0.5 [perspective:1400px]">
         <div
           ref={arenaScrollRef}
-          className="w-full overflow-x-auto lg:overflow-visible no-scrollbar px-2 lg:px-0 flex lg:justify-center"
+          className="w-full overflow-x-auto lg:overflow-visible no-scrollbar px-2 lg:px-0 py-4 sm:py-3 flex lg:justify-center lg:[transform:rotateX(5deg)] [transform-style:preserve-3d]"
         >
-          <div className="flex flex-col items-center gap-1 sm:gap-1.5 mx-auto w-max">
+          <div className="flex flex-col items-center gap-1.5 sm:gap-2 mx-auto w-max [transform-style:preserve-3d]">
           {/* ENEMY ROW (9 SLOTS) */}
           <div
             data-testid="enemy-board-row"
-            className="flex items-center justify-center gap-1 sm:gap-1.5 md:gap-2"
+            className="flex items-center justify-center gap-1.5 sm:gap-2 md:gap-2.5 lg:gap-3 xl:gap-3.5 2xl:gap-4 [transform-style:preserve-3d]"
             aria-label="Enemy 9-Slot Battlefield Row"
           >
             {grid.enemyBoard.map((unit, idx) =>
@@ -645,7 +845,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   maxHealth={unit.maxHealth}
                   attackOverride={unit.attack}
                   isCommander={unit.isCommander}
-                  isValidTarget={selectedAttackerSlot !== null && phase === 'player'}
+                  isValidTarget={
+                    phase === 'player' &&
+                    (selectedAttackerSlot !== null ||
+                      (Boolean(draggingBoardUnit) && !draggingBoardUnit?.hasAttacked))
+                  }
                   animState={
                     hitSlot?.side === 'enemy' && hitSlot.slot === idx
                       ? 'hit'
@@ -656,6 +860,17 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   effectOpen={Boolean(effectOpenKeys[unit.uid])}
                   onToggleEffect={() => toggleEffectKey(unit.uid)}
                   onClick={() => handleEnemyBoardCardClick(idx)}
+                  onDropCard={(e) => handleDropOnEnemyCard(idx, e)}
+                  onContextMenu={() =>
+                    openRightClickPreview({
+                      key: unit.uid,
+                      card: unit.card,
+                      currentHealth: unit.currentHealth,
+                      maxHealth: unit.maxHealth,
+                      attack: unit.attack,
+                      label: `ENEMY FIELD · SLOT ${idx + 1}`,
+                    })
+                  }
                   onMouseDown={closeHoverImmediately}
                   onHoverStart={(el) =>
                     openHoverPreview(
@@ -698,7 +913,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           <div
             data-testid="arena-center-divider"
             aria-hidden="true"
-            className="relative w-full max-w-[1140px] h-6 sm:h-7 flex items-center justify-center pointer-events-none select-none"
+            className="relative w-full max-w-[1320px] h-6 sm:h-7 flex items-center justify-center pointer-events-none select-none"
           >
             {/* Cracked Stone Horizon Ledge & Glowing Runic Seam */}
             <div
@@ -742,7 +957,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           {/* PLAYER ROW (9 SLOTS) */}
           <div
             data-testid="player-board-row"
-            className="flex items-center justify-center gap-1 sm:gap-1.5 md:gap-2"
+            className="flex items-center justify-center gap-1.5 sm:gap-2 md:gap-2.5 lg:gap-3 xl:gap-3.5 2xl:gap-4 [transform-style:preserve-3d]"
             aria-label="Player 9-Slot Battlefield Row"
           >
             {grid.playerBoard.map((unit, idx) =>
@@ -759,6 +974,44 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   isCommander={unit.isCommander}
                   isSelected={selectedAttackerSlot === idx}
                   isSpent={unit.hasAttacked}
+                  isDragOrigin={dragSource?.type === 'board' && dragSource.slot === idx}
+                  canAcceptDrop={
+                    phase === 'player' &&
+                    dragSource?.type === 'board' &&
+                    dragSource.slot !== idx
+                  }
+                  draggable={phase === 'player' && !isPaused && !resultSnapshot}
+                  onDragStart={(e) => {
+                    closeHoverImmediately();
+                    setSelectedAttackerSlot(null);
+                    setSelectedHandIdx(null);
+                    setDragSource({ type: 'board', slot: idx });
+                    e.dataTransfer.setData(
+                      'application/x-abyssal-drag',
+                      JSON.stringify({ type: 'board', slot: idx })
+                    );
+                    e.dataTransfer.setData('text/plain', `board:${idx}`);
+                    e.dataTransfer.effectAllowed = 'move';
+                    setCombatLog(
+                      unit.hasAttacked
+                        ? `Drop ${unit.card.name} onto any Player Slot (1–9) to move or swap.`
+                        : `Drop ${unit.card.name} onto any Player Slot to move/swap, or Enemy card to attack!`
+                    );
+                  }}
+                  onDragEnd={() => {
+                    setDragSource(null);
+                  }}
+                  onDropCard={(e) => handleDropOnPlayerSlot(idx, e)}
+                  onContextMenu={() =>
+                    openRightClickPreview({
+                      key: unit.uid,
+                      card: unit.card,
+                      currentHealth: unit.currentHealth,
+                      maxHealth: unit.maxHealth,
+                      attack: unit.attack,
+                      label: `PLAYER FIELD · SLOT ${idx + 1}`,
+                    })
+                  }
                   animState={
                     hitSlot?.side === 'player' && hitSlot.slot === idx
                       ? 'hit'
@@ -804,8 +1057,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     side="player"
                     isCenterHeroSlot={idx === 4}
                     canSummonHere={canSummon}
+                    dropMode={canMoveBoard ? 'move' : canSummon ? 'summon' : 'none'}
                     onClick={() => handleSummonToSlot(idx)}
-                    onDropCard={(e) => handleDropOnSlot(idx, e)}
+                    onDropCard={(e) => handleDropOnPlayerSlot(idx, e)}
                   />
                 </div>
               )
@@ -823,9 +1077,17 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             <span className="px-2 py-0.5 rounded bg-[#151210]/90 border border-[#60a5fa]/70 text-sky-200">
               DK {grid.playerDeck.length}
             </span>
-            <span className="px-2 py-0.5 rounded bg-[#151210]/90 border border-[#7b7585]/80 text-[#cfc6d8]">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setInspectGraveyard('player');
+              }}
+              aria-label={`Inspect Player Graveyard (${grid.playerGraveyard.length} cards)`}
+              className="px-2 py-0.5 rounded bg-[#151210]/90 border border-[#7b7585]/80 text-[#cfc6d8] cursor-pointer"
+            >
               GY {grid.playerGraveyard.length}
-            </span>
+            </button>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="px-2 py-0.5 rounded bg-[#171210]/90 border border-[#6e5638]/85 text-[10px] font-mono-nums font-bold text-amber-300 whitespace-nowrap">
@@ -847,7 +1109,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           <div className="pointer-events-none px-2.5 py-0.5 rounded bg-[#14100e]/85 border border-[#5e4a31]/80 text-[10px] font-medium text-[#dfd0b4] max-w-[270px] truncate shadow">
             {combatLog}
           </div>
-          <DeckPileWidget side="player" count={grid.playerDeck.length} />
+          <DeckPileWidget
+            side="player"
+            count={grid.playerDeck.length}
+            cachedArtMap={cachedArtMap}
+            pulse={deckPulse.player}
+          />
         </div>
 
         {/* Bottom-Center: Symmetrical Fanned Player Hand */}
@@ -870,7 +1137,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             return (
               <div
                 key={hKey}
-                className={`${idx > 0 ? '-ml-2.5 sm:-ml-2' : ''} hover:z-30 transition-transform duration-150 shrink-0`}
+                className={`${idx > 0 ? '-ml-1 sm:-ml-2' : ''} hover:z-30 transition-transform duration-150 shrink-0`}
                 style={{
                   transform: `translateY(${lift}px) rotate(${deg}deg)`,
                 }}
@@ -880,20 +1147,35 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   cachedArtMap={cachedArtMap}
                   variant="hand"
                   isSelected={selectedHandIdx === idx}
+                  isDragOrigin={dragSource?.type === 'hand' && dragSource.index === idx}
                   effectOpen={Boolean(effectOpenKeys[hKey])}
                   draggable={canDragCard}
                   onDragStart={(e) => {
                     closeHoverImmediately();
                     setSelectedAttackerSlot(null);
-                    setDraggingHandIdx(idx);
+                    setDragSource({ type: 'hand', index: idx });
                     setSelectedHandIdx(idx);
+                    e.dataTransfer.setData(
+                      'application/x-abyssal-drag',
+                      JSON.stringify({ type: 'hand', index: idx })
+                    );
                     e.dataTransfer.setData('text/plain', String(idx));
                     e.dataTransfer.effectAllowed = 'move';
                     setCombatLog(`Drop ${card.name} onto any open Slot (1–9)!`);
                   }}
                   onDragEnd={() => {
-                    setDraggingHandIdx(null);
+                    setDragSource(null);
                   }}
+                  onContextMenu={() =>
+                    openRightClickPreview({
+                      key: hKey,
+                      card,
+                      currentHealth: card.health,
+                      maxHealth: card.health,
+                      attack: card.attack,
+                      label: 'PLAYER HAND',
+                    })
+                  }
                   onMouseDown={closeHoverImmediately}
                   onToggleEffect={() => toggleEffectKey(hKey)}
                   onClick={() => handleHandCardClick(idx)}
@@ -935,7 +1217,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               {phase === 'enemy' ? 'Enemy Acting...' : 'End Turn'}
             </button>
           </div>
-          <GraveyardPileWidget side="player" count={grid.playerGraveyard.length} />
+          <GraveyardPileWidget
+            side="player"
+            count={grid.playerGraveyard.length}
+            cachedArtMap={cachedArtMap}
+            pulse={graveyardPulse.player}
+            onClick={() => setInspectGraveyard('player')}
+          />
         </div>
       </footer>
 
@@ -1102,6 +1390,120 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 Main Menu
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* GRAVEYARD INSPECTOR MODAL */}
+      {inspectGraveyard && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/82"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${inspectGraveyard === 'enemy' ? 'Enemy' : 'Player'} Graveyard`}
+        >
+          <div className="fantasy-panel rounded-xl p-5 sm:p-6 w-full max-w-2xl max-h-[85dvh] overflow-y-auto space-y-4 text-[#f3ead8]">
+            <div className="flex items-center justify-between gap-3 border-b border-[#5b472f] pb-3">
+              <div className="flex items-center gap-2.5">
+                <Skull className="w-5 h-5 text-purple-300" />
+                <h2 className="font-display text-lg font-bold tracking-wider text-[#f3cf88]">
+                  {inspectGraveyard === 'enemy' ? 'ENEMY GRAVEYARD' : 'PLAYER GRAVEYARD'} (
+                  {(inspectGraveyard === 'enemy'
+                    ? grid.enemyGraveyard
+                    : grid.playerGraveyard
+                  ).length}
+                  )
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  setInspectGraveyard(null);
+                }}
+                aria-label="Close graveyard"
+                className="w-8 h-8 rounded flex items-center justify-center bg-[#2a211b] border border-[#8e6e43] text-amber-100 hover:border-amber-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {(inspectGraveyard === 'enemy' ? grid.enemyGraveyard : grid.playerGraveyard).length ===
+            0 ? (
+              <div className="fantasy-inset rounded-lg py-10 px-4 text-center text-sm text-[#b8aa93]">
+                No fallen cards rest in this Graveyard yet.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 justify-items-center">
+                {(inspectGraveyard === 'enemy' ? grid.enemyGraveyard : grid.playerGraveyard).map(
+                  (c, idx) => (
+                    <div key={`gy-${inspectGraveyard}-${c.id}-${idx}`} className="pointer-events-none">
+                      <BattleCardTile
+                        card={c}
+                        cachedArtMap={cachedArtMap}
+                        variant="hand"
+                      />
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* RIGHT-CLICK FULL 3D FIELD & HAND CARD PREVIEW */}
+      {inspectedCardPreview && (
+        <div
+          data-testid="right-click-card-preview"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Card Preview: ${inspectedCardPreview.card.name}`}
+          onClick={() => setInspectedCardPreview(null)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setInspectedCardPreview(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-[2px]"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex flex-col items-center gap-3 max-w-sm w-full"
+          >
+            <div className="flex items-center justify-between w-full px-3 py-1.5 rounded-lg bg-[#191411]/95 border border-[#8f6d3f] shadow-lg">
+              <span className="font-display text-[11px] font-bold tracking-[0.14em] text-[#f5d28c]">
+                {inspectedCardPreview.label}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  setInspectedCardPreview(null);
+                }}
+                aria-label="Close card preview"
+                className="w-7 h-7 rounded flex items-center justify-center bg-[#2a211b] border border-[#8e6e43] text-amber-100 hover:border-amber-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="drop-shadow-[0_24px_50px_rgba(0,0,0,0.96)]">
+              <GameCard
+                card={inspectedCardPreview.card}
+                cachedArtMap={cachedArtMap}
+                currentHealth={inspectedCardPreview.currentHealth}
+                maxHealth={inspectedCardPreview.maxHealth}
+                attackOverride={inspectedCardPreview.attack}
+                socketLayout="bottom"
+                enableTilt
+                idleBreathe
+                effectOpen={Boolean(effectOpenKeys[inspectedCardPreview.key])}
+                onToggleEffect={() => toggleEffectKey(inspectedCardPreview.key)}
+              />
+            </div>
+
+            <p className="text-[11px] text-[#cbbd9f] text-center">
+              Click the Rarity jewel to toggle Card Effect · Click outside or Esc to close
+            </p>
           </div>
         </div>
       )}

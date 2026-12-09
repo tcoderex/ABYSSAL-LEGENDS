@@ -287,20 +287,20 @@ export const GameCard: React.FC<GameCardProps> = ({
           <div className="relative rounded-[10px] overflow-hidden bg-[#131114] border border-[#5b4831]">
             {/* Top Header Bar: Element Icon + Name/Element + Top-Right POWER Circle */}
             <div className="relative flex items-center justify-between gap-2 px-2.5 py-2 bg-gradient-to-b from-[#2f2722] to-[#1b1614] border-b border-[#6e5638]">
-              <div className={`flex items-center gap-1.5 min-w-0 ${compact ? 'pr-11' : 'pr-12'}`}>
+              <div className={`flex items-center gap-1.5 min-w-0 flex-1 ${compact ? 'pr-12' : 'pr-14'}`}>
                 <ElementEmblem
                   element={card.element}
-                  className={compact ? 'w-6 h-6' : 'w-8 h-8'}
+                  className={compact ? 'w-5 h-5 shrink-0' : 'w-7 h-7 shrink-0'}
                 />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div
-                    className={`font-display font-bold tracking-wide text-[#f7ecd7] truncate ${
-                      compact ? 'text-[11px]' : 'text-[11.5px] sm:text-[13px] lg:text-[14px]'
+                    className={`font-display font-bold tracking-wide text-[#f7ecd7] truncate leading-tight ${
+                      compact ? 'text-[10.5px]' : 'text-[11.5px] sm:text-[13px] lg:text-[14px]'
                     }`}
                   >
                     {card.name}
                   </div>
-                  <div className="text-[10px] font-semibold tracking-wider text-purple-300/90 truncate">
+                  <div className="text-[9.5px] font-semibold tracking-wider text-purple-300/90 truncate leading-tight mt-0.5">
                     {card.element}
                   </div>
                 </div>
@@ -453,18 +453,18 @@ export const GameCard: React.FC<GameCardProps> = ({
               )}
             </div>
 
-            {/* Bottom Stat Bar: ATTACK | Clickable RARITY ICON | HEALTH */}
-            <div className="relative flex items-center justify-between px-3 py-2 bg-gradient-to-b from-[#2c231c] to-[#191410] border-t border-[#755a38]">
+            {/* Bottom Stat Bar: 3-Column Grid (ATTACK | Clickable RARITY ICON | HEALTH) */}
+            <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-gradient-to-b from-[#2c231c] to-[#191410] border-t border-[#755a38]">
               {/* Bottom-Left: ATTACK (0-1000) */}
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Sword className="w-4 h-4 text-slate-300 shrink-0" />
-                <div>
-                  <div className="text-[8.5px] font-semibold tracking-normal text-amber-200/80 leading-none">
+              <div className="flex items-center gap-1.5 justify-self-start min-w-0">
+                <Sword className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-300 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[8px] font-semibold tracking-normal text-amber-200/80 leading-none">
                     ATTACK:
                   </div>
                   <div
-                    className={`font-display font-bold text-white tabular-nums leading-tight ${
-                      compact ? 'text-[15px]' : 'text-[18px]'
+                    className={`font-display font-bold text-white tabular-nums whitespace-nowrap leading-tight ${
+                      compact ? 'text-[14px]' : 'text-[16px] sm:text-[18px]'
                     }`}
                   >
                     {attackOverride ?? card.attack}
@@ -479,11 +479,11 @@ export const GameCard: React.FC<GameCardProps> = ({
                 aria-expanded={isEffectOpen}
                 aria-label={`Toggle ${card.name} ${card.rarity} effect overlay`}
                 title="Click to toggle Card Effect Overlay"
-                className="group relative flex flex-col items-center justify-center px-2 py-0.5 rounded-md border border-amber-400/50 bg-[#2a211b] hover:bg-[#3a2d23] hover:border-amber-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                className="justify-self-center group relative flex flex-col items-center justify-center px-1.5 sm:px-2 py-0.5 rounded-md border border-amber-400/50 bg-[#2a211b] hover:bg-[#3a2d23] hover:border-amber-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shrink-0"
               >
                 <RarityGemIcon rarity={card.rarity} />
                 <span
-                  className="text-[7.5px] font-display font-bold tracking-wider leading-none mt-0.5"
+                  className="text-[7px] sm:text-[7.5px] font-display font-bold tracking-wider leading-none mt-0.5 whitespace-nowrap"
                   style={{ color: rStyle.labelColor }}
                 >
                   {card.rarity}
@@ -491,14 +491,14 @@ export const GameCard: React.FC<GameCardProps> = ({
               </button>
 
               {/* Bottom-Right: HEALTH (0-1000) */}
-              <div className="flex items-center gap-1.5 min-w-0 text-right">
-                <div>
-                  <div className="text-[8.5px] font-semibold tracking-normal text-amber-200/80 leading-none">
+              <div className="flex items-center gap-1.5 justify-self-end text-right min-w-0">
+                <div className="min-w-0">
+                  <div className="text-[8px] font-semibold tracking-normal text-amber-200/80 leading-none">
                     HEALTH:
                   </div>
                   <div
-                    className={`font-display font-bold tabular-nums leading-tight ${
-                      compact ? 'text-[15px]' : 'text-[18px]'
+                    className={`font-display font-bold tabular-nums whitespace-nowrap leading-tight ${
+                      compact ? 'text-[14px]' : 'text-[16px] sm:text-[18px]'
                     } ${
                       isCritical
                         ? 'text-red-400'
@@ -511,7 +511,7 @@ export const GameCard: React.FC<GameCardProps> = ({
                   </div>
                 </div>
                 <Heart
-                  className={`w-4 h-4 shrink-0 ${
+                  className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
                     isCritical
                       ? 'text-red-500 fill-red-500'
                       : 'text-rose-500 fill-rose-600'

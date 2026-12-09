@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Heart, Skull, Sword } from 'lucide-react';
+import { Heart, Sword } from 'lucide-react';
 import type { CardData, ElementType, RarityTier } from '../types/game';
 import { FantasyArt } from './FantasyArt';
 import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
+import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 
 const RARITY_FRAME: Record<RarityTier, { border: string; glow: string; labelColor: string }> = {
@@ -23,13 +24,13 @@ const ELEMENT_AURA: Record<ElementType, string> = {
   EARTH: 'rgba(217, 119, 6, 0.26)',
 };
 
-// Responsive proportions from Phone (390px) -> Laptop (1024-1280px) -> Widescreen Desktop (1440px+)
+// Responsive proportions calibrated from Phone (390px) -> Laptop (1024x640) -> Desktop (1440x900) -> Full HD (1920x1080)
 export const MONSTER_SLOT_SIZE =
-  'w-[66px] h-[98px] sm:w-[clamp(74px,7.5vw,112px)] sm:h-[clamp(104px,16.4vh,156px)]';
+  'w-[68px] h-[94px] sm:w-[clamp(78px,7.0vw,120px)] sm:h-[clamp(104px,14.8vh,146px)]';
 export const HERO_SLOT_SIZE =
-  'w-[96px] h-[116px] sm:w-[clamp(106px,11vw,164px)] sm:h-[clamp(124px,19.8vh,184px)]';
+  'w-[98px] h-[112px] sm:w-[clamp(116px,10.6vw,170px)] sm:h-[clamp(122px,17.2vh,176px)]';
 export const HAND_CARD_SIZE =
-  'w-[80px] h-[112px] sm:w-[clamp(88px,8.3vw,124px)] sm:h-[clamp(118px,17.8vh,166px)]';
+  'w-[74px] h-[104px] sm:w-[clamp(90px,8.2vw,124px)] sm:h-[clamp(114px,16.5vh,158px)]';
 
 interface BattleCardTileProps {
   card: CardData;
@@ -43,14 +44,18 @@ interface BattleCardTileProps {
   isSelected?: boolean;
   isValidTarget?: boolean;
   isSpent?: boolean;
+  isDragOrigin?: boolean;
+  canAcceptDrop?: boolean;
   animState?: 'idle' | 'hit' | 'lunge-up' | 'lunge-down';
   effectOpen?: boolean;
   draggable?: boolean;
   onDragStart?: (e: React.DragEvent<HTMLDivElement>) => void;
   onDragEnd?: () => void;
+  onDropCard?: (e: React.DragEvent<HTMLDivElement>) => void;
   onToggleEffect?: () => void;
   onClick?: () => void;
   onDoubleClick?: () => void;
+  onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onMouseDown?: () => void;
   onHoverStart?: (anchorEl: HTMLElement) => void;
   onHoverEnd?: () => void;
@@ -70,14 +75,18 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   isSelected = false,
   isValidTarget = false,
   isSpent = false,
+  isDragOrigin = false,
+  canAcceptDrop = false,
   animState = 'idle',
   effectOpen = false,
   draggable = false,
   onDragStart,
   onDragEnd,
+  onDropCard,
   onToggleEffect,
   onClick,
   onDoubleClick,
+  onContextMenu,
   onMouseDown,
   onHoverStart,
   onHoverEnd,
@@ -86,6 +95,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 }) => {
   const localRef = useRef<HTMLDivElement | null>(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
+  const [dragOverSelf, setDragOverSelf] = useState(false);
 
   const rStyle = RARITY_FRAME[card.rarity];
   const elemGlow = ELEMENT_AURA[card.element] || rStyle.glow;
@@ -104,12 +114,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const commanderGlow =
     ownerSide === 'enemy' ? 'rgba(249,115,22,0.78)' : 'rgba(245,185,66,0.78)';
 
-  const borderCol = isSelected
+  const borderCol = dragOverSelf
+    ? '#fde047'
+    : isSelected
     ? '#fde047'
     : isValidTarget
     ? '#fb7185'
     : isCommander || isHero
     ? commanderColor
+    : canAcceptDrop
+    ? '#fbbf24'
     : rStyle.border;
 
   const animClass =
@@ -139,24 +153,44 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     setTilt({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
   };
 
-  const tiltScale = isSelected
+  const tiltScale = dragOverSelf
+    ? 1.07
+    : isSelected
     ? 1.07
     : isOnField
     ? tilt.active
-      ? 1.12
+      ? 1.08
       : 1
     : tilt.active
     ? 1.05
     : 1;
 
   const card3DTransform = tilt.active
-    ? `perspective(820px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(8px) scale(${tiltScale})`
-    : 'perspective(820px) rotateX(0deg) rotateY(0deg)';
+    ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(16px) scale(${tiltScale})`
+    : 'perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
 
   const triggerCardClick = () => {
     soundEngine.playClick();
     onClick?.();
   };
+
+  const dropHandlers = onDropCard
+    ? {
+        onDragOver: (e: React.DragEvent<HTMLDivElement>) => {
+          if (!canAcceptDrop && !isValidTarget) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (!dragOverSelf) setDragOverSelf(true);
+        },
+        onDragLeave: () => setDragOverSelf(false),
+        onDrop: (e: React.DragEvent<HTMLDivElement>) => {
+          if (!canAcceptDrop && !isValidTarget) return;
+          e.preventDefault();
+          setDragOverSelf(false);
+          onDropCard(e);
+        },
+      }
+    : {};
 
   // Distinct 3D Summoned Monster Crest Shape in Slots 1-4 & 6-9
   if (isSummonedMonster) {
@@ -165,6 +199,21 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         ref={(el) => {
           localRef.current = el;
           tileRef?.(el);
+        }}
+        draggable={draggable}
+        onDragStart={(e) => {
+          resetTilt();
+          onDragStart?.(e);
+        }}
+        onDragEnd={() => {
+          setDragOverSelf(false);
+          onDragEnd?.();
+        }}
+        {...dropHandlers}
+        onContextMenu={(e) => {
+          if (!onContextMenu) return;
+          e.preventDefault();
+          onContextMenu(e);
         }}
         onMouseDown={onMouseDown}
         onMouseMove={handleMouseMove}
@@ -175,23 +224,36 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           resetTilt();
           onHoverEnd?.();
         }}
-        className={`group/field relative ${MONSTER_SLOT_SIZE} animate-summon-puff select-none transition-transform duration-150 ease-out ${animClass} ${
-          isSelected
-            ? 'scale-[1.08] -translate-y-1.5 z-30'
-            : 'hover:-translate-y-1.5 hover:z-40'
-        } ${isSpent ? 'opacity-80 saturate-[0.78]' : ''}`}
+        title={isOnField ? 'Drag to move/swap or attack · Right-click to preview card' : undefined}
+        className={`group/field relative ${MONSTER_SLOT_SIZE} animate-summon-puff select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] ${animClass} ${
+          isDragOrigin ? 'opacity-45 scale-95' : ''
+        } ${
+          isSelected || dragOverSelf
+            ? 'scale-[1.06] -translate-y-2 z-30'
+            : 'hover:-translate-y-2 hover:z-40'
+        } ${isSpent ? 'opacity-80 saturate-[0.78]' : ''} ${
+          draggable ? 'cursor-grab active:cursor-grabbing' : ''
+        }`}
       >
+        {/* 3D Tabletop Contact Shadow Plate */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-x-1 -bottom-2 top-3 rounded-[14px] bg-black/70 blur-[7px] -z-10 transition-all duration-150 group-hover/field:blur-[11px] group-hover/field:translate-y-1.5"
+        />
+
         <div
           className="relative w-full h-full rounded-t-[24px] sm:rounded-t-[26px] rounded-b-[11px] p-[3px] transition-transform duration-150 ease-out"
           style={{
             transform: card3DTransform,
-            background: 'linear-gradient(165deg, #645038 0%, #241d17 50%, #443524 100%)',
+            background: 'linear-gradient(165deg, #6b563c 0%, #241d17 50%, #443524 100%)',
             border: `2px solid ${borderCol}`,
-            boxShadow: isSelected
-              ? '0 0 24px rgba(253,224,71,0.88), 0 12px 26px rgba(0,0,0,0.92)'
+            boxShadow: dragOverSelf
+              ? '0 0 28px rgba(253,224,71,0.92), 0 6px 0 #1f1711, 0 16px 28px rgba(0,0,0,0.95)'
+              : isSelected
+              ? '0 0 24px rgba(253,224,71,0.88), 0 6px 0 #1f1711, 0 14px 28px rgba(0,0,0,0.94)'
               : isValidTarget
-              ? '0 0 24px rgba(251,113,133,0.85), 0 12px 24px rgba(0,0,0,0.92)'
-              : `0 0 16px ${rStyle.glow}, 0 0 22px ${elemGlow}, 0 10px 22px rgba(0,0,0,0.88)`,
+              ? '0 0 24px rgba(251,113,133,0.85), 0 6px 0 #1f1711, 0 14px 26px rgba(0,0,0,0.92)'
+              : `0 6px 0 #1c1510, 0 0 16px ${rStyle.glow}, 0 0 22px ${elemGlow}, 0 14px 24px rgba(0,0,0,0.9)`,
           }}
         >
           {/* Specular Parallax 3D Sheen */}
@@ -292,12 +354,12 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
               )}
             </button>
 
-            {/* Non-Overlapping Inline Bottom Stat Bar: ATTACK | RARITY GEM | HEALTH */}
+            {/* Non-Overlapping 3-Column Bottom Stat Bar: ATTACK | RARITY GEM | HEALTH */}
             <div
               onClick={triggerCardClick}
-              className="relative flex items-center justify-between gap-0.5 px-0.5 lg:px-1 py-0.5 sm:py-1 bg-gradient-to-b from-[#2f251e] to-[#15110d] border-t border-[#755a38] shrink-0 cursor-pointer"
+              className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-0.5 px-1 sm:px-1.5 py-0.5 sm:py-1 bg-gradient-to-b from-[#2f251e] to-[#15110d] border-t border-[#755a38] shrink-0 cursor-pointer"
             >
-              <span className="font-display font-bold text-sky-200 tabular-nums tracking-tighter text-[8px] sm:text-[9px] lg:text-[10px] leading-none whitespace-nowrap shrink-0">
+              <span className="justify-self-start font-display font-bold text-sky-200 tabular-nums tracking-tight text-[8px] sm:text-[9px] xl:text-[10px] leading-none whitespace-nowrap">
                 {displayAtk}
               </span>
 
@@ -311,15 +373,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                 aria-expanded={effectOpen}
                 aria-label={`Toggle ${card.name} ${card.rarity} effect overlay`}
                 title="Click to toggle Card Effect Overlay"
-                className="shrink-0 w-3.5 sm:w-4 lg:w-5 h-3.5 sm:h-4 flex items-center justify-center rounded border border-amber-400/75 bg-gradient-to-b from-[#3d2e22] to-[#1e1712] hover:border-amber-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow"
+                className="justify-self-center shrink-0 overflow-hidden w-3.5 sm:w-4 xl:w-5 h-3.5 sm:h-4 flex items-center justify-center rounded border border-amber-400/75 bg-gradient-to-b from-[#3d2e22] to-[#1e1712] hover:border-amber-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow"
               >
-                <div className="scale-[0.34] sm:scale-[0.40] lg:scale-[0.48] origin-center">
+                <div className="scale-[0.34] sm:scale-[0.38] xl:scale-[0.46] origin-center">
                   <RarityGemIcon rarity={card.rarity} />
                 </div>
               </button>
 
               <span
-                className={`font-display font-bold tabular-nums tracking-tighter text-[8px] sm:text-[9px] lg:text-[10px] leading-none whitespace-nowrap shrink-0 ${
+                className={`justify-self-end font-display font-bold tabular-nums tracking-tight text-[8px] sm:text-[9px] xl:text-[10px] leading-none whitespace-nowrap ${
                   isCritical ? 'text-red-400' : isDamaged ? 'text-amber-300' : 'text-rose-200'
                 }`}
               >
@@ -350,11 +412,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         {/* Compact Field Hover Nameplate */}
         <div
           className={`pointer-events-none opacity-0 group-hover/field:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 ${
-            ownerSide === 'enemy' ? '-bottom-5' : '-top-5'
+            ownerSide === 'enemy' ? '-bottom-7' : '-top-7'
           } z-50 px-2 py-0.5 rounded bg-[#14100d]/95 border border-amber-400/75 shadow-lg whitespace-nowrap`}
         >
           <span className="font-display text-[8.5px] font-bold tracking-wide text-[#f8e7c2]">
-            {card.name} · {card.element}
+            {card.name} · Right-click preview
           </span>
         </div>
       </div>
@@ -375,7 +437,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         resetTilt();
         onDragStart?.(e);
       }}
-      onDragEnd={onDragEnd}
+      onDragEnd={() => {
+        setDragOverSelf(false);
+        onDragEnd?.();
+      }}
+      {...dropHandlers}
+      onContextMenu={(e) => {
+        if (!onContextMenu) return;
+        e.preventDefault();
+        onContextMenu(e);
+      }}
       onMouseDown={onMouseDown}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => {
@@ -385,26 +456,31 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         resetTilt();
         onHoverEnd?.();
       }}
-      className={`group/field relative ${sizeClass} rounded-[10px] p-[3.5px] select-none transition-transform duration-150 ease-out ${animClass} ${
-        isSelected
+      title={isOnField ? 'Drag to move/swap or attack · Right-click to preview card' : 'Drag to field or click to summon · Right-click to preview'}
+      className={`group/field relative ${sizeClass} rounded-[10px] p-[3.5px] select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] ${animClass} ${
+        isDragOrigin ? 'opacity-45 scale-95' : ''
+      } ${
+        isSelected || dragOverSelf
           ? '-translate-y-2 z-30'
           : isOnField
-          ? 'hover:-translate-y-1 hover:z-40'
+          ? 'hover:-translate-y-1.5 hover:z-40'
           : 'hover:z-30'
       } ${isSpent && isHero ? 'opacity-80 saturate-[0.78]' : ''} ${
         draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
       style={{
         transform: card3DTransform,
-        background: 'linear-gradient(165deg, #5c4932 0%, #241d17 48%, #413322 100%)',
+        background: 'linear-gradient(165deg, #624e35 0%, #241d17 48%, #413322 100%)',
         border: `2px solid ${borderCol}`,
-        boxShadow: isSelected
-          ? '0 0 26px rgba(253,224,71,0.9), 0 14px 28px rgba(0,0,0,0.94)'
+        boxShadow: dragOverSelf
+          ? '0 0 28px rgba(253,224,71,0.92), 0 6px 0 #1c1510, 0 16px 30px rgba(0,0,0,0.95)'
+          : isSelected
+          ? '0 0 26px rgba(253,224,71,0.9), 0 6px 0 #1c1510, 0 16px 30px rgba(0,0,0,0.94)'
           : isValidTarget
-          ? '0 0 24px rgba(251,113,133,0.85), 0 14px 26px rgba(0,0,0,0.92)'
+          ? '0 0 24px rgba(251,113,133,0.85), 0 6px 0 #1c1510, 0 16px 28px rgba(0,0,0,0.92)'
           : isCommander || isHero
-          ? `0 0 26px ${commanderGlow}, 0 0 32px ${elemGlow}, 0 14px 30px rgba(0,0,0,0.94)`
-          : `0 0 15px ${rStyle.glow}, 0 10px 22px rgba(0,0,0,0.88)`,
+          ? `0 6px 0 #1d1510, 0 0 26px ${commanderGlow}, 0 0 32px ${elemGlow}, 0 16px 32px rgba(0,0,0,0.95)`
+          : `0 5px 0 #1a1410, 0 0 15px ${rStyle.glow}, 0 12px 24px rgba(0,0,0,0.9)`,
       }}
     >
       {/* 3D Specular Parallax Glare */}
@@ -480,51 +556,55 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </div>
           )}
 
-          {/* Compact Floating Top Header Strip (clear pr clearance for top-right POWER orb) */}
+          {/* Clean Flex Top Header Strip (Card Name/Type NEVER collides with top-right POWER orb) */}
           <div
-            className={`absolute top-0 inset-x-0 flex items-center gap-1 ${
-              isHero ? 'px-1.5 sm:px-2 py-1 sm:py-1.5 pr-7 sm:pr-8' : 'px-1 sm:px-1.5 py-1 pr-6.5 sm:pr-7'
+            className={`absolute top-0 inset-x-0 flex items-start justify-between gap-1 ${
+              isHero ? 'px-1.5 sm:px-2 pt-1 sm:pt-1.5' : 'px-1 sm:px-1.5 pt-1'
             } z-10`}
           >
-            <ElementEmblem
-              element={card.element}
-              className={isHero ? 'w-3 h-3 sm:w-4 sm:h-4' : 'hidden sm:block w-3.5 h-3.5'}
-            />
-            <div className="min-w-0 flex-1">
-              <div
-                className={`font-display font-bold text-[#f8eedb] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] leading-[1.06] ${
-                  isHero
-                    ? 'text-[8px] sm:text-[10px] line-clamp-2'
-                    : 'text-[7px] sm:text-[8.5px] line-clamp-2'
-                }`}
-              >
-                {card.name}
-              </div>
-              {isHero && (
-                <div className="text-[6px] sm:text-[7px] font-semibold tracking-wider text-purple-200/90 truncate leading-none mt-0.5">
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              <ElementEmblem
+                element={card.element}
+                className={isHero ? 'w-3 h-3 xl:w-4 xl:h-4 shrink-0' : 'hidden xl:block w-3.5 h-3.5 shrink-0'}
+              />
+              <div className="min-w-0 flex-1">
+                <div
+                  className={`font-display font-bold text-[#f8eedb] drop-shadow-[0_1px_2px_rgba(0,0,0,0.98)] leading-[1.08] truncate ${
+                    isHero
+                      ? 'text-[8.5px] sm:text-[9.5px] xl:text-[11px]'
+                      : 'text-[7.5px] sm:text-[8.5px] xl:text-[9.5px]'
+                  }`}
+                >
+                  {card.name}
+                </div>
+                <div
+                  className={`font-semibold tracking-wider text-purple-200/90 truncate leading-none mt-0.5 ${
+                    isHero ? 'text-[6px] sm:text-[7px] xl:text-[8px]' : 'text-[5.5px] sm:text-[6.5px]'
+                  }`}
+                >
                   {card.element}
                 </div>
-              )}
+              </div>
             </div>
-          </div>
 
-          {/* Top-Right POWER Orb (0-100) */}
-          <div
-            className={`absolute right-1 top-1 rounded-full flex items-center justify-center border border-amber-300 shadow-[0_0_10px_rgba(59,130,246,0.92)] z-20 ${
-              isHero ? 'w-5.5 h-5.5 sm:w-7 sm:h-7' : 'w-4.5 h-4.5 sm:w-6 sm:h-6'
-            }`}
-            style={{
-              background:
-                'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)',
-            }}
-          >
-            <span
-              className={`font-display font-extrabold text-white tabular-nums leading-none ${
-                isHero ? 'text-[8.5px] sm:text-[11px]' : 'text-[8px] sm:text-[10px]'
+            {/* Top-Right POWER Orb (0-100) cleanly inside flex row */}
+            <div
+              className={`shrink-0 rounded-full flex items-center justify-center border border-amber-300 shadow-[0_0_10px_rgba(59,130,246,0.92)] ${
+                isHero ? 'w-5 h-5 sm:w-5.5 sm:h-5.5 xl:w-7 xl:h-7' : 'w-4.5 h-4.5 sm:w-5 sm:h-5 xl:w-6 xl:h-6'
               }`}
+              style={{
+                background:
+                  'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)',
+              }}
             >
-              {card.power}
-            </span>
+              <span
+                className={`font-display font-extrabold text-white tabular-nums leading-none ${
+                  isHero ? 'text-[8px] sm:text-[9px] xl:text-[11px]' : 'text-[7px] sm:text-[8.5px] xl:text-[10px]'
+                }`}
+              >
+                {card.power}
+              </span>
+            </div>
           </div>
 
           {animState === 'hit' && (
@@ -559,25 +639,25 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           )}
         </button>
 
-        {/* Non-Overlapping Inline Bottom Stat Bar: ATTACK | RARITY CREST | HEALTH */}
+        {/* Non-Overlapping 3-Column Bottom Stat Bar: ATTACK | RARITY CREST | HEALTH */}
         <div
           onClick={triggerCardClick}
           onDoubleClick={onDoubleClick}
-          className={`relative flex items-center justify-between gap-0.5 ${
+          className={`relative grid grid-cols-[1fr_auto_1fr] items-center gap-0.5 ${
             isHero ? 'px-1.5 sm:px-2 py-0.5 sm:py-1' : 'px-1 sm:px-1.5 py-0.5 sm:py-1'
           } bg-gradient-to-b from-[#2f251e] to-[#17120e] border-t border-[#755a38] shrink-0 cursor-pointer`}
         >
-          <div className="flex items-center gap-0.5 min-w-0">
+          <div className="flex items-center gap-0.5 justify-self-start min-w-0">
             <Sword
               className={
                 isHero
-                  ? 'hidden sm:block w-3 h-3 text-slate-300 shrink-0'
-                  : 'hidden sm:block w-2.5 h-2.5 text-slate-300 shrink-0'
+                  ? 'hidden xl:block w-2.5 h-2.5 text-slate-300 shrink-0'
+                  : 'hidden'
               }
             />
             <span
-              className={`font-display font-bold text-white tabular-nums leading-none ${
-                isHero ? 'text-[9.5px] sm:text-[11px]' : 'text-[8.5px] sm:text-[10px]'
+              className={`font-display font-bold text-white tabular-nums tracking-tight whitespace-nowrap leading-none ${
+                isHero ? 'text-[9px] sm:text-[10px] xl:text-[11px]' : 'text-[8px] sm:text-[9px] xl:text-[10px]'
               }`}
             >
               {displayAtk}
@@ -594,25 +674,25 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             aria-expanded={effectOpen}
             aria-label={`Toggle ${card.name} ${card.rarity} effect overlay`}
             title="Click to toggle Card Effect Overlay"
-            className={`shrink-0 flex items-center justify-center rounded border border-amber-400/75 bg-gradient-to-b from-[#3d2e22] to-[#1e1712] hover:border-amber-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-[0_2px_6px_rgba(0,0,0,0.85)] ${
-              isHero ? 'w-5.5 h-4 sm:w-7 sm:h-5' : 'w-4.5 h-3.5 sm:w-5.5 sm:h-4.5'
+            className={`justify-self-center shrink-0 overflow-hidden flex items-center justify-center rounded border border-amber-400/75 bg-gradient-to-b from-[#3d2e22] to-[#1e1712] hover:border-amber-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-[0_2px_6px_rgba(0,0,0,0.85)] ${
+              isHero ? 'w-4 h-3.5 sm:w-5 sm:h-4 xl:w-6 xl:h-5' : 'w-3.5 h-3.5 sm:w-4 sm:h-3.5 xl:w-5 xl:h-4.5'
             }`}
           >
             <div
               className={
                 isHero
-                  ? 'scale-[0.48] sm:scale-[0.64] origin-center'
-                  : 'scale-[0.42] sm:scale-[0.52] origin-center'
+                  ? 'scale-[0.38] sm:scale-[0.46] xl:scale-[0.58] origin-center'
+                  : 'scale-[0.34] sm:scale-[0.38] xl:scale-[0.48] origin-center'
               }
             >
               <RarityGemIcon rarity={card.rarity} />
             </div>
           </button>
 
-          <div className="flex items-center gap-0.5 min-w-0">
+          <div className="flex items-center gap-0.5 justify-self-end min-w-0">
             <span
-              className={`font-display font-bold tabular-nums leading-none ${
-                isHero ? 'text-[9.5px] sm:text-[11px]' : 'text-[8.5px] sm:text-[10px]'
+              className={`font-display font-bold tabular-nums tracking-tight whitespace-nowrap leading-none ${
+                isHero ? 'text-[9px] sm:text-[10px] xl:text-[11px]' : 'text-[8px] sm:text-[9px] xl:text-[10px]'
               } ${
                 isCritical
                   ? 'text-red-400'
@@ -625,7 +705,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </span>
             <Heart
               className={`shrink-0 ${
-                isHero ? 'hidden sm:block w-3 h-3' : 'hidden sm:block w-2.5 h-2.5'
+                isHero ? 'hidden xl:block w-2.5 h-2.5' : 'hidden'
               } ${isCritical ? 'text-red-500 fill-red-500' : 'text-rose-500 fill-rose-600'}`}
             />
           </div>
@@ -635,36 +715,48 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   );
 };
 
-/* Ornate Dragon-Emblem Face-Down Card Back for Enemy Hand */
-export const OrnateCardBack: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div
-    className={`w-[38px] h-[54px] sm:w-[clamp(52px,5.2vw,80px)] sm:h-[clamp(74px,11.2vh,108px)] rounded-[7px] sm:rounded-[8px] p-[2px] sm:p-[3px] select-none shadow-[0_6px_14px_rgba(0,0,0,0.85)] ${className}`}
-    style={{
-      background: 'linear-gradient(165deg, #54432e 0%, #231c16 55%, #3d3022 100%)',
-      border: '1.5px solid #b5884a',
-    }}
-  >
-    <div className="w-full h-full rounded-[4px] sm:rounded-[5px] bg-[#161316] border border-[#6a5233] flex items-center justify-center">
-      <svg viewBox="0 0 40 52" className="w-6 h-8 sm:w-10 sm:h-12 opacity-90">
-        <rect x="3" y="3" width="34" height="46" rx="3" fill="none" stroke="#8a683a" strokeWidth="1" />
-        <path
-          d="M20 9c5 0 9 3.5 9 8 0 3.2-2 5.4-4.8 6.4 3.4 1.6 5.8 5 5.8 9.2 0 5-4 8.8-10 10.4-6-1.6-10-5.4-10-10.4 0-4.2 2.4-7.6 5.8-9.2C13 22.4 11 20.2 11 17c0-4.5 4-8 9-8z"
-          fill="#c49449"
-          stroke="#463218"
-          strokeWidth="1.2"
+/* Ornate Painted Dragon-Crest Card Back for Enemy Hand */
+export const OrnateCardBack: React.FC<{
+  className?: string;
+  cachedArtMap?: Record<string, string>;
+}> = ({ className = '', cachedArtMap }) => {
+  const cardBackSrc = cachedArtMap?.['card-back'] || BUNDLED_ART_URLS.cardBack;
+  return (
+    <div
+      className={`relative w-[38px] h-[54px] sm:w-[clamp(52px,5.2vw,80px)] sm:h-[clamp(74px,11.2vh,108px)] rounded-[7px] sm:rounded-[8px] p-[2px] sm:p-[2.5px] select-none shadow-[0_8px_18px_rgba(0,0,0,0.9)] transition-transform duration-150 hover:-translate-y-1 ${className}`}
+      style={{
+        transform: 'perspective(800px) rotateX(4deg)',
+        background: 'linear-gradient(165deg, #6e5537 0%, #241c15 55%, #4a3926 100%)',
+        border: '1.5px solid #c69754',
+      }}
+    >
+      <div className="relative w-full h-full rounded-[4px] sm:rounded-[5px] overflow-hidden bg-[#141114] border border-[#6a5233]">
+        <img
+          src={cardBackSrc}
+          alt="Ornate Dark Fantasy Card Back"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover"
         />
-        <circle cx="20" cy="25" r="3" fill="#2c1d0f" />
-      </svg>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(125deg, rgba(255,224,158,0.18) 0%, transparent 45%, rgba(0,0,0,0.35) 100%)',
+          }}
+        />
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
-/* Empty Recessed Stone Rune Slot (Supports both Click-to-Summon AND Drag-and-Drop!) */
+/* Carved Dark-Stone & Beveled Bronze Rune Pedestal Slot (Isolated 3D Object supporting Summon & Reposition Drop) */
 export const EmptyBoardSlot: React.FC<{
   slotNumber: number;
   side: 'player' | 'enemy';
   isCenterHeroSlot?: boolean;
   canSummonHere?: boolean;
+  dropMode?: 'none' | 'summon' | 'move';
   onClick?: () => void;
   onDropCard?: (e: React.DragEvent<HTMLButtonElement>) => void;
 }> = ({
@@ -672,36 +764,70 @@ export const EmptyBoardSlot: React.FC<{
   side,
   isCenterHeroSlot = false,
   canSummonHere = false,
+  dropMode = canSummonHere ? 'summon' : 'none',
   onClick,
   onDropCard,
 }) => {
   const [dragOver, setDragOver] = useState(false);
   const slotSize = isCenterHeroSlot ? HERO_SLOT_SIZE : MONSTER_SLOT_SIZE;
+  const canInteract = canSummonHere || dropMode !== 'none';
 
   const innerRune = (
     <div
-      className={`${slotSize} rounded-[9px] p-1 sm:p-1.5 transition-all flex items-center justify-center relative ${
+      className={`${slotSize} relative rounded-[10px] p-1 sm:p-1.5 transition-all duration-150 flex items-center justify-center [transform-style:preserve-3d] ${
         dragOver
-          ? 'bg-[#3b2c1a] border-2 border-amber-200 shadow-[0_0_24px_rgba(253,224,71,0.75)] scale-[1.03]'
-          : canSummonHere
-          ? 'bg-[#2b2116]/95 border-2 border-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.48)] hover:scale-[1.02]'
-          : 'bg-[#1a1511]/86 border-2 border-[#624c32]/90 shadow-[inset_0_3px_12px_rgba(0,0,0,0.85)]'
+          ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-2 border-amber-200 shadow-[0_6px_0_#1c140e,0_0_26px_rgba(253,224,71,0.82),inset_0_2px_10px_rgba(251,191,36,0.3)] -translate-y-1.5 scale-[1.04]'
+          : canInteract
+          ? 'bg-gradient-to-b from-[#342619] to-[#1b140e] border-2 border-amber-300/95 shadow-[0_5px_0_#1a140f,0_0_18px_rgba(251,191,36,0.48),inset_0_4px_14px_rgba(0,0,0,0.85)] hover:-translate-y-1 hover:scale-[1.03]'
+          : 'bg-gradient-to-b from-[#292019] to-[#130f0c] border-2 border-[#6e5437]/90 shadow-[0_5px_0_#120e0b,inset_0_5px_14px_rgba(0,0,0,0.92),0_10px_18px_rgba(0,0,0,0.78)]'
       }`}
     >
-      <div className="w-full h-full rounded-[6px] border border-[#4c3a26]/85 flex flex-col items-center justify-center gap-1 bg-[#120f0d]/72">
-        <svg viewBox="0 0 60 60" className="w-8 h-8 sm:w-10 sm:h-10 opacity-60">
-          <circle cx="30" cy="30" r="22" fill="none" stroke="#967547" strokeWidth="1.3" />
+      {/* Corner Bronze Studs */}
+      <span className="pointer-events-none absolute top-1 left-1 w-1 h-1 rounded-full bg-amber-300/70" />
+      <span className="pointer-events-none absolute top-1 right-1 w-1 h-1 rounded-full bg-amber-300/70" />
+      <span className="pointer-events-none absolute bottom-1 left-1 w-1 h-1 rounded-full bg-amber-300/70" />
+      <span className="pointer-events-none absolute bottom-1 right-1 w-1 h-1 rounded-full bg-amber-300/70" />
+
+      <div
+        className="w-full h-full rounded-[6px] border border-[#56412b]/90 flex flex-col items-center justify-center gap-1 shadow-[inset_0_3px_12px_rgba(0,0,0,0.92)]"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 45%, rgba(46,36,26,0.72) 0%, rgba(16,13,11,0.92) 85%)',
+        }}
+      >
+        <svg
+          viewBox="0 0 60 60"
+          className={`w-7 h-7 sm:w-9 sm:h-9 transition-opacity ${
+            canInteract || dragOver ? 'opacity-95' : 'opacity-65'
+          }`}
+        >
+          <circle
+            cx="30"
+            cy="30"
+            r="22"
+            fill="none"
+            stroke={canInteract || dragOver ? '#fbbf24' : '#967547'}
+            strokeWidth="1.4"
+          />
           <polygon
             points="30,8 36,24 52,30 36,36 30,52 24,36 8,30 24,24"
             fill="none"
-            stroke="#b08952"
-            strokeWidth="1.4"
+            stroke={canInteract || dragOver ? '#fde68a' : '#b88f55'}
+            strokeWidth="1.5"
           />
-          <rect x="17" y="17" width="26" height="26" fill="none" stroke="#967547" strokeWidth="1.1" />
+          <rect
+            x="17"
+            y="17"
+            width="26"
+            height="26"
+            fill="none"
+            stroke={canInteract || dragOver ? '#fbbf24' : '#85663b'}
+            strokeWidth="1.1"
+          />
         </svg>
-        {(canSummonHere || dragOver) && (
-          <span className="font-display text-[7.5px] sm:text-[8.5px] font-bold tracking-widest text-amber-200">
-            SUMMON
+        {(canInteract || dragOver) && (
+          <span className="font-display text-[7px] sm:text-[8.5px] font-bold tracking-widest text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+            {dropMode === 'move' ? 'MOVE HERE' : 'SUMMON'}
           </span>
         )}
       </div>
@@ -717,7 +843,7 @@ export const EmptyBoardSlot: React.FC<{
         type="button"
         onClick={onClick}
         onDragOver={(e) => {
-          if (!onDropCard) return;
+          if (!onDropCard || !canInteract) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = 'move';
           if (!dragOver) setDragOver(true);
@@ -728,15 +854,17 @@ export const EmptyBoardSlot: React.FC<{
           setDragOver(false);
           onDropCard?.(e);
         }}
-        disabled={!canSummonHere}
+        disabled={!canInteract}
         aria-label={
-          canSummonHere
+          dropMode === 'move'
+            ? `Move unit into Player Slot ${slotNumber}`
+            : canSummonHere
             ? `Summon selected card into Player Slot ${slotNumber}`
             : `Player Slot ${slotNumber} (Empty)`
         }
         className={
-          canSummonHere
-            ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded-[9px]'
+          canInteract
+            ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded-[10px]'
             : 'cursor-default'
         }
       >
@@ -748,79 +876,180 @@ export const EmptyBoardSlot: React.FC<{
   return innerRune;
 };
 
-/* Ornate Stacked Deck Counter Widget */
+/* Ornate 3D Stacked Deck Pile Widget with Painted Assets & Depth Layers */
 export const DeckPileWidget: React.FC<{
   side: 'enemy' | 'player';
   count: number;
-}> = ({ side, count }) => {
+  cachedArtMap?: Record<string, string>;
+  pulse?: boolean;
+}> = ({ side, count, cachedArtMap, pulse = false }) => {
   const isEnemy = side === 'enemy';
+  const deckArtSrc = isEnemy
+    ? cachedArtMap?.['deck-enemy'] || BUNDLED_ART_URLS.deckEnemy
+    : cachedArtMap?.['deck-player'] || BUNDLED_ART_URLS.deckPlayer;
+  const visibleLayers = count >= 12 ? 3 : count >= 4 ? 2 : count > 0 ? 1 : 0;
+
   return (
-    <div className="flex flex-col items-center gap-1 select-none shrink-0">
-      <div className="relative w-[clamp(62px,6.3vw,94px)] h-[clamp(88px,14.2vh,132px)]">
+    <div
+      className="group/deck flex flex-col items-center gap-1 select-none shrink-0"
+      data-testid={`${side}-deck`}
+    >
+      <div
+        className={`relative w-[clamp(62px,6.4vw,96px)] h-[clamp(88px,14.2vh,134px)] transition-transform duration-200 group-hover/deck:-translate-y-1 ${
+          pulse ? 'animate-deck-draw' : ''
+        }`}
+        style={{ transform: 'perspective(900px) rotateX(8deg)' }}
+      >
+        {/* Multi-layered 3D Stacked Card Edges Underneath */}
+        {visibleLayers >= 3 && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 translate-x-[5px] translate-y-[6px] rounded-[9px] bg-[#2a221b] border border-[#5e4a31] shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
+          />
+        )}
+        {visibleLayers >= 2 && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 translate-x-[3px] translate-y-[4px] rounded-[9px] bg-[#362b21] border border-[#775e3e]"
+          />
+        )}
+        {visibleLayers >= 1 && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 translate-x-[1.5px] translate-y-[2px] rounded-[9px] bg-[#45372a] border border-[#8e6f48]"
+          />
+        )}
+
+        {/* Top Painted Ornate Deck Plate */}
         <div
-          className="absolute inset-0 translate-x-[3px] translate-y-[3px] rounded-[9px] bg-[#1a1512] border border-[#56432b]"
-          aria-hidden="true"
-        />
-        <div
-          className={`relative w-full h-full rounded-[9px] p-[3px] ${
+          className={`relative w-full h-full rounded-[9px] p-[3px] transition-all duration-200 ${
+            count === 0 ? 'opacity-45 grayscale' : ''
+          } ${
             isEnemy
-              ? 'border-2 border-[#d18a3f] shadow-[0_0_18px_rgba(217,119,6,0.42)]'
-              : 'border-2 border-[#60a5fa] shadow-[0_0_18px_rgba(59,130,246,0.48)]'
+              ? 'border-2 border-[#d18a3f] shadow-[0_0_20px_rgba(217,119,6,0.45),0_10px_22px_rgba(0,0,0,0.92)] group-hover/deck:shadow-[0_0_28px_rgba(249,115,22,0.75)]'
+              : 'border-2 border-[#60a5fa] shadow-[0_0_20px_rgba(59,130,246,0.52),0_10px_22px_rgba(0,0,0,0.92)] group-hover/deck:shadow-[0_0_28px_rgba(56,189,248,0.82)]'
           }`}
           style={{
-            background: 'linear-gradient(165deg, #4b3d2b 0%, #1d1714 100%)',
+            background: 'linear-gradient(165deg, #5c4932 0%, #1d1714 100%)',
           }}
         >
-          <div className="w-full h-full rounded-[6px] bg-[#121015] border border-[#685236] flex items-center justify-center">
+          <div className="relative w-full h-full rounded-[6px] overflow-hidden bg-[#121015] border border-[#745b3c]">
+            <img
+              src={deckArtSrc}
+              alt={isEnemy ? 'Enemy Deck Pile' : 'Player Deck Pile'}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
             <div
-              className={`w-9 h-9 sm:w-11 sm:h-11 rounded-full border-2 flex items-center justify-center ${
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(135deg, rgba(255,235,185,0.16) 0%, transparent 45%, rgba(0,0,0,0.45) 100%)',
+              }}
+            />
+            {/* Crisp Remaining-Card Count Medallion */}
+            <div
+              className={`absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-[#0f0c0b]/92 border font-mono-nums text-[10px] font-extrabold leading-none shadow-lg ${
                 isEnemy
-                  ? 'border-amber-400/80 bg-amber-950/70'
-                  : 'border-sky-300/85 bg-sky-950/75'
+                  ? 'border-amber-400/80 text-amber-200'
+                  : 'border-sky-400/80 text-sky-200'
               }`}
             >
-              <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6">
-                <polygon
-                  points="12,3 20,12 12,21 4,12"
-                  fill={isEnemy ? '#f59e0b' : '#38bdf8'}
-                  opacity="0.85"
-                />
-              </svg>
+              {count}
             </div>
           </div>
         </div>
       </div>
-      <div className="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-[#f3ead8] font-mono-nums">
+      <div className="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-[#f3ead8] font-mono-nums drop-shadow">
         DECK: {count}
       </div>
     </div>
   );
 };
 
-/* Ornate Stacked Graveyard Counter Widget */
+/* Ornate 3D Gothic Graveyard Receptacle with Soul Aura & Click-to-Inspect */
 export const GraveyardPileWidget: React.FC<{
   count: number;
   side: 'enemy' | 'player';
-}> = ({ count, side }) => (
-  <div className="flex flex-col items-center gap-1 select-none shrink-0" data-testid={`${side}-graveyard`}>
-    <div className="relative w-[clamp(62px,6.3vw,94px)] h-[clamp(88px,14.2vh,132px)]">
-      <div
-        className="absolute inset-0 translate-x-[3px] translate-y-[3px] rounded-[9px] bg-[#141317] border border-[#4f4c54]"
-        aria-hidden="true"
-      />
-      <div
-        className="relative w-full h-full rounded-[9px] p-[3px] border-2 border-[#7b7585] shadow-[0_6px_16px_rgba(0,0,0,0.85)]"
-        style={{ background: 'linear-gradient(165deg, #3c3a42 0%, #1a181e 100%)' }}
+  cachedArtMap?: Record<string, string>;
+  pulse?: boolean;
+  onClick?: () => void;
+}> = ({ count, side, cachedArtMap, pulse = false, onClick }) => {
+  const graveyardSrc = cachedArtMap?.['graveyard-pile'] || BUNDLED_ART_URLS.graveyardPile;
+  const visibleLayers = count >= 4 ? 3 : count >= 2 ? 2 : count > 0 ? 1 : 0;
+
+  return (
+    <div className="flex flex-col items-center gap-1 select-none shrink-0" data-testid={`${side}-graveyard`}>
+      <button
+        type="button"
+        onClick={() => {
+          soundEngine.playClick();
+          onClick?.();
+        }}
+        aria-label={`Inspect ${side === 'enemy' ? 'Enemy' : 'Player'} Graveyard (${count} cards)`}
+        title={`Click to inspect ${side === 'enemy' ? 'Enemy' : 'Player'} Graveyard (${count} cards)`}
+        className={`group/gy relative w-[clamp(62px,6.4vw,96px)] h-[clamp(88px,14.2vh,134px)] transition-transform duration-200 hover:-translate-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 rounded-[9px]`}
+        style={{ transform: 'perspective(900px) rotateX(8deg)' }}
       >
-        <div className="w-full h-full rounded-[6px] bg-[#121116] border border-[#5a5562] flex items-center justify-center">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#242129] border border-[#8e8899] flex items-center justify-center">
-            <Skull className="w-5 h-5 sm:w-6 sm:h-6 text-[#d4cedd]" />
+        {/* Layered Fallen-Card Edges */}
+        {visibleLayers >= 3 && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 translate-x-[5px] translate-y-[6px] rounded-[9px] bg-[#191620] border border-[#564d68]"
+          />
+        )}
+        {visibleLayers >= 2 && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 translate-x-[3px] translate-y-[4px] rounded-[9px] bg-[#211d29] border border-[#685d7d]"
+          />
+        )}
+        {visibleLayers >= 1 && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 translate-x-[1.5px] translate-y-[2px] rounded-[9px] bg-[#2a2534] border border-[#7c7094]"
+          />
+        )}
+
+        <div
+          className={`relative w-full h-full rounded-[9px] p-[3px] border-2 transition-all duration-200 ${
+            pulse ? 'animate-graveyard-soul' : ''
+          } ${
+            count > 0
+              ? 'border-[#9e89b8] shadow-[0_0_20px_rgba(139,92,246,0.42),0_10px_22px_rgba(0,0,0,0.92)] group-hover/gy:border-purple-300 group-hover/gy:shadow-[0_0_26px_rgba(168,85,247,0.65)]'
+              : 'border-[#746e80] shadow-[0_8px_18px_rgba(0,0,0,0.88)] group-hover/gy:border-[#a299b3]'
+          }`}
+          style={{ background: 'linear-gradient(165deg, #433f4d 0%, #17151c 100%)' }}
+        >
+          <div className="relative w-full h-full rounded-[6px] overflow-hidden bg-[#121116] border border-[#5a5562]">
+            <img
+              src={graveyardSrc}
+              alt={`${side === 'enemy' ? 'Enemy' : 'Player'} Graveyard Receptacle`}
+              referrerPolicy="no-referrer"
+              className={`w-full h-full object-cover transition-opacity ${
+                count === 0 ? 'opacity-72' : 'opacity-100'
+              }`}
+            />
+            {count > 0 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 60%, rgba(168,85,247,0.22) 0%, transparent 65%)',
+                }}
+              />
+            )}
+            <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-[#100d14]/92 border border-purple-400/75 font-mono-nums text-[10px] font-extrabold text-purple-200 leading-none shadow-lg">
+              {count}
+            </div>
           </div>
         </div>
+      </button>
+      <div className="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-[#cfc6d8] font-mono-nums drop-shadow">
+        GRAVEYARD: {count}
       </div>
     </div>
-    <div className="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-[#cfc6d8] font-mono-nums">
-      GRAVEYARD: {count}
-    </div>
-  </div>
-);
+  );
+};

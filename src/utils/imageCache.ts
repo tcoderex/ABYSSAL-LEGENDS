@@ -20,22 +20,49 @@ function openArtDb(): Promise<IDBDatabase> {
   });
 }
 
+const LOCAL_ART_FALLBACK_KEY = 'abyssal_legends_art_cache_v1';
+
+function readLocalFallback(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(LOCAL_ART_FALLBACK_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalFallback(next: Record<string, string>): void {
+  try {
+    localStorage.setItem(LOCAL_ART_FALLBACK_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore localStorage quota exceeded when large images are stored in IndexedDB
+  }
+}
+
 export async function getCachedArt(key: string): Promise<string | null> {
   try {
     const db = await openArtDb();
-    return await new Promise((resolve) => {
+    const idbVal = await new Promise<string | null>((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
       const req = store.get(key);
       req.onsuccess = () => resolve(typeof req.result === 'string' ? req.result : null);
       req.onerror = () => resolve(null);
     });
+    if (idbVal) return idbVal;
   } catch {
-    return null;
+    // Fall back to localStorage below
   }
+  const local = readLocalFallback();
+  return typeof local[key] === 'string' ? local[key] : null;
 }
 
 export async function setCachedArt(key: string, dataUrl: string): Promise<void> {
+  const local = readLocalFallback();
+  local[key] = dataUrl;
+  writeLocalFallback(local);
   try {
     const db = await openArtDb();
     await new Promise<void>((resolve) => {
@@ -46,14 +73,35 @@ export async function setCachedArt(key: string, dataUrl: string): Promise<void> 
       tx.onerror = () => resolve();
     });
   } catch {
+    // Ignore IndexedDB errors when localStorage holds fallback
+  }
+}
+
+export async function removeCachedArt(key: string): Promise<void> {
+  const local = readLocalFallback();
+  if (key in local) {
+    delete local[key];
+    writeLocalFallback(local);
+  }
+  try {
+    const db = await openArtDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
     // Ignore storage errors in restricted environments
   }
 }
 
 export async function getAllCachedArt(): Promise<Record<string, string>> {
+  const local = readLocalFallback();
   try {
     const db = await openArtDb();
-    return await new Promise((resolve) => {
+    const idbMap = await new Promise<Record<string, string>>((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
       const result: Record<string, string> = {};
@@ -71,8 +119,9 @@ export async function getAllCachedArt(): Promise<Record<string, string>> {
       };
       cursorReq.onerror = () => resolve({});
     });
+    return { ...local, ...idbMap };
   } catch {
-    return {};
+    return local;
   }
 }
 
