@@ -666,6 +666,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </div>
           </div>
 
+          {/* Compact always-visible name plate for hand cards */}
+          {!isOnField && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-1 pb-0.5 bg-gradient-to-t from-[#0b0d12]/85 to-transparent">
+              <div className="truncate text-center font-display text-[7px] sm:text-[8px] font-bold tracking-wide text-[#f3dfb6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                {card.name}
+              </div>
+            </div>
+          )}
+
           {animState === 'hit' && (
             <div
               aria-hidden="true"

@@ -1332,9 +1332,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           aria-label={`Player Hand (${grid.playerHand.length} cards)`}
         >
           {grid.playerHand.map((card, idx) => {
-            const mid = (grid.playerHand.length - 1) / 2;
-            const deg = (idx - mid) * 3.4;
-            const lift = Math.abs(idx - mid) * 3.5;
+            const handCount = grid.playerHand.length;
+            const mid = (handCount - 1) / 2;
+            // Wider fan angle when few cards, tighter when the hand is full.
+            const deg = (idx - mid) * (handCount <= 4 ? 4.2 : handCount <= 7 ? 3.4 : 2.7);
+            const lift = Math.abs(idx - mid) * (handCount <= 4 ? 4 : handCount <= 7 ? 3.5 : 2.8);
+            // Balanced overlap: no crowding for small hands, progressive overlap for large ones.
+            const cardOverlap =
+              handCount <= 4
+                ? '0px'
+                : handCount <= 6
+                ? 'clamp(-6px, -0.4vw, -2px)'
+                : 'clamp(-16px, -1.1vw, -5px)';
             const hKey = `hand-${card.id}-${idx}`;
             const canDragCard =
               phase === 'player' &&
@@ -1348,10 +1357,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               <div
                 key={hKey}
                 data-hand-idx={idx}
-                className={`${idx > 0 ? '-ml-1 sm:-ml-2' : ''} shrink-0 ${
+                className={`shrink-0 ${
                   isHovered ? 'z-50 drop-shadow-[0_18px_26px_rgba(0,0,0,0.82)]' : 'hover:z-30'
                 } ${landedHandIdx === idx ? 'animate-draw-land' : ''}`}
                 style={{
+                  marginLeft: idx === 0 ? 0 : cardOverlap,
                   transform: isHovered
                     ? `translateY(-18px) rotate(0deg) scale(${enlargeMode ? 1.02 : 1.14})`
                     : `translateY(${lift}px) rotate(${deg}deg)`,
