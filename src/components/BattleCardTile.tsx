@@ -311,23 +311,31 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             />
           )}
 
-          {/* Dynamic Side Bronze Diamond Rivets (subtle and transparent when idle, full size and glowing when dragging) */}
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute -left-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
-              isDraggingActive || dragOverSelf || canAcceptDrop
-                ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
-                : 'w-1.5 h-1.5 opacity-35 bg-amber-500/50 border border-amber-300/40 scale-90'
-            }`}
-          />
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute -right-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
-              isDraggingActive || dragOverSelf || canAcceptDrop
-                ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
-                : 'w-1.5 h-1.5 opacity-35 bg-amber-500/50 border border-amber-300/40 scale-90'
-            }`}
-          />
+          {/* Targeting diamond rivets — only shown for able/interacting targets */}
+          {(isValidTarget || isSelected || isDraggingActive || dragOverSelf || canAcceptDrop) && (
+            <>
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute -left-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
+                  isDraggingActive || dragOverSelf || canAcceptDrop
+                    ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
+                    : isValidTarget
+                    ? 'w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110'
+                    : 'w-2 h-2 opacity-90 bg-amber-400 border border-amber-200 shadow-[0_0_8px_#f59e0b] scale-100'
+                }`}
+              />
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute -right-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
+                  isDraggingActive || dragOverSelf || canAcceptDrop
+                    ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
+                    : isValidTarget
+                    ? 'w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110'
+                    : 'w-2 h-2 opacity-90 bg-amber-400 border border-amber-200 shadow-[0_0_8px_#f59e0b] scale-100'
+                }`}
+              />
+            </>
+          )}
 
           <div className="relative w-full h-full rounded-t-[19px] sm:rounded-t-[21px] rounded-b-[8px] overflow-hidden bg-[#100e13] border border-[#6a5337] flex flex-col">
             {/* Full-Arch Interactive Creature Portrait Button */}
@@ -459,21 +467,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           </div>
         </div>
 
-        {/* Action Status Badges for Click Selection and Attack */}
-        {isSelected && (
-          <div className="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-[#2b1f13] border border-amber-400 shadow-[0_0_12px_#fbbf24] whitespace-nowrap">
-            <span className="font-display text-[7.5px] font-extrabold tracking-wider text-amber-200">
-              READY
-            </span>
-          </div>
-        )}
-        {isValidTarget && ownerSide === 'enemy' && (
-          <div className="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-[#2b1216] border border-rose-500 shadow-[0_0_12px_#f43f5e] whitespace-nowrap">
-            <span className="font-display text-[7.5px] font-extrabold tracking-wider text-rose-200">
-              STRIKE
-            </span>
-          </div>
-        )}
+
       </div>
     );
   }
@@ -554,23 +548,31 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         />
       )}
 
-      {/* Dynamic Side Bronze Diamond Rivets (subtle and transparent when idle, glowing when dragging) */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
-          isDraggingActive || dragOverSelf || canAcceptDrop
-            ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
-            : 'w-1.5 h-1.5 opacity-35 bg-amber-500/50 border border-amber-300/40 scale-90'
-        }`}
-      />
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
-          isDraggingActive || dragOverSelf || canAcceptDrop
-            ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
-            : 'w-1.5 h-1.5 opacity-35 bg-amber-500/50 border border-amber-300/40 scale-90'
-        }`}
-      />
+      {/* Targeting diamond rivets — only shown for able/interacting targets */}
+      {(isValidTarget || isSelected || isDraggingActive || dragOverSelf || canAcceptDrop) && (
+        <>
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
+              isDraggingActive || dragOverSelf || canAcceptDrop
+                ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
+                : isValidTarget
+                ? 'w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110'
+                : 'w-2 h-2 opacity-90 bg-amber-400 border border-amber-200 shadow-[0_0_8px_#f59e0b] scale-100'
+            }`}
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
+              isDraggingActive || dragOverSelf || canAcceptDrop
+                ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
+                : isValidTarget
+                ? 'w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110'
+                : 'w-2 h-2 opacity-90 bg-amber-400 border border-amber-200 shadow-[0_0_8px_#f59e0b] scale-100'
+            }`}
+          />
+        </>
+      )}
 
       <div className="relative w-full h-full rounded-[7px] overflow-hidden bg-[#121014] border border-[#5b4831] flex flex-col">
         {/* Interactive Full-Bleed Monster Artwork Button */}
@@ -771,21 +773,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         </div>
       </div>
 
-      {/* Target Action Badges for Click Selection and Attack */}
-      {isSelected && (
-        <div className="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-[#2b1f13] border border-amber-400 shadow-[0_0_12px_#fbbf24] whitespace-nowrap">
-          <span className="font-display text-[7.5px] font-extrabold tracking-wider text-amber-200">
-            READY
-          </span>
-        </div>
-      )}
-      {isValidTarget && ownerSide === 'enemy' && (
-        <div className="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-[#2b1216] border border-rose-500 shadow-[0_0_12px_#f43f5e] whitespace-nowrap">
-          <span className="font-display text-[7.5px] font-extrabold tracking-wider text-rose-200">
-            STRIKE
-          </span>
-        </div>
-      )}
+
 
       {/* Compact Hover Nameplate for Hero & Hand */}
       <div

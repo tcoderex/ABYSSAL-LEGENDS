@@ -32,6 +32,7 @@ import { FantasyArt } from './FantasyArt';
 import { GameCard } from './GameCard';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
+import { POWER_SOCKETS } from '../data/powerSockets';
 import { soundEngine } from '../audio/soundEngine';
 
 interface TacticalBattleViewProps {
@@ -700,6 +701,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const isDraggingActive = dragSource !== null || selectedHandIdx !== null;
   const hasReadyPlayerAttacker =
     phase === 'player' && grid.playerBoard.some((u) => u && !u.hasAttacked);
+  const isHealerCard = (card: CardData | undefined | null): boolean => {
+    if (!card) return false;
+    if (card.element === 'LIGHT' || card.element === 'EARTH') return true;
+    return (card.sockets || []).some((sid) => (POWER_SOCKETS[sid]?.healAmount ?? 0) > 0);
+  };
+  const selectedAttackerUnit =
+    selectedAttackerSlot !== null ? grid.playerBoard[selectedAttackerSlot] : null;
+  const selectedIsHealer = isHealerCard(selectedAttackerUnit?.card);
   const draggingBoardUnit =
     dragSource?.type === 'board' ? grid.playerBoard[dragSource.slot] : null;
   const canSummon =
@@ -864,6 +873,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   isCommander={unit.isCommander}
                   isValidTarget={
                     phase === 'player' &&
+                    !selectedIsHealer &&
                     (selectedAttackerSlot !== null ||
                       (Boolean(draggingBoardUnit) && !draggingBoardUnit?.hasAttacked) ||
                       hasReadyPlayerAttacker)
@@ -993,6 +1003,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   attackOverride={unit.attack}
                   isCommander={unit.isCommander}
                   isSelected={selectedAttackerSlot === idx}
+                  isValidTarget={
+                    phase === 'player' &&
+                    selectedIsHealer &&
+                    selectedAttackerSlot !== null &&
+                    selectedAttackerSlot !== idx &&
+                    unit.currentHealth > 0
+                  }
                   isSpent={unit.hasAttacked}
                   isDragOrigin={dragSource?.type === 'board' && dragSource.slot === idx}
                   canAcceptDrop={
