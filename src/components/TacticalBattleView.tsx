@@ -295,6 +295,17 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       });
     }
 
+    // Arcane curved trail + drifting motes on the Canvas VFX layer.
+    const drawBeam = getElementBeamColors(drawFlight.card.element);
+    vfxRef.current?.spawnDrawTrail(
+      startX + ownRect.width / 2,
+      startY + ownRect.height / 2,
+      endX + ownRect.width / 2,
+      endY + ownRect.height / 2,
+      drawBeam.color,
+      drawBeam.secondary
+    );
+
     soundEngine.playCardDraw();
     const anim = el.animate(frames, {
       duration: 720,
@@ -390,6 +401,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     target: Omit<HoverPreviewTarget, 'rect'>,
     anchorEl: HTMLElement
   ) => {
+    // Cards now lift and zoom in place on hover; the separate popup is no longer used.
+    const HOVER_PREVIEW_ENABLED = false;
+    if (!HOVER_PREVIEW_ENABLED) return;
     if (phase !== 'player' || isPaused || resultSnapshot || inspectedCardPreview) return;
     if (dragSource !== null) return;
     // Enlarge mode turns hand hover into an in-place zoom instead of the big preview.

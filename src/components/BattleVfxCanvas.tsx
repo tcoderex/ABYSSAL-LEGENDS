@@ -31,6 +31,14 @@ export interface BattleVfxHandle {
   triggerBeam: (payload: BeamTriggerPayload) => void;
   spawnShockwave: (x: number, y: number, color?: string) => void;
   spawnSummonPuff: (x: number, y: number, color?: string, secondary?: string) => void;
+  spawnDrawTrail: (
+    sx: number,
+    sy: number,
+    ex: number,
+    ey: number,
+    color?: string,
+    secondary?: string
+  ) => void;
   spawnFloatingText: (x: number, y: number, text: string, color: string, isCrit?: boolean) => void;
 }
 
@@ -46,6 +54,19 @@ interface ChargeRing {
 interface VoidRift {
   x: number;
   y: number;
+  color: string;
+  secondary: string;
+  age: number;
+  duration: number;
+}
+
+interface DrawTrail {
+  sx: number;
+  sy: number;
+  cx: number;
+  cy: number;
+  ex: number;
+  ey: number;
   color: string;
   secondary: string;
   age: number;
@@ -146,6 +167,7 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle>((_, ref) => {
   const chargesRef = useRef<ChargeRing[]>([]);
   const beamsRef = useRef<ActiveBeam[]>([]);
   const riftsRef = useRef<VoidRift[]>([]);
+  const drawTrailsRef = useRef<DrawTrail[]>([]);
   const slashesRef = useRef<SlashArc[]>([]);
   const textsRef = useRef<FloatingText[]>([]);
   const hitStopRef = useRef(0);
@@ -344,6 +366,48 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle>((_, ref) => {
       startLoopRef.current?.();
     },
 
+    spawnDrawTrail(sx, sy, ex, ey, color = '#60a5fa', secondary = '#f0abfc') {
+      const cx = (sx + ex) / 2;
+      const cy = Math.min(sy, ey) - Math.max(80, Math.abs(ex - sx) * 0.22);
+      drawTrailsRef.current.push({
+        sx,
+        sy,
+        cx,
+        cy,
+        ex,
+        ey,
+        color,
+        secondary,
+        age: 0,
+        duration: 0.85,
+      });
+
+      // Arcane aura bloom where the card lifts out of the deck
+      spawnParticle(sx, sy, 0, 0, 20, color, 0.55, 'ring', 0);
+      spawnParticle(sx, sy, 0, 0, 10, secondary, 0.42, 'ring', 0);
+
+      // Drifting motes scattered along the arc
+      for (let i = 0; i < 24; i++) {
+        const t = Math.random();
+        const mt = 1 - t;
+        const x = mt * mt * sx + 2 * mt * t * cx + t * t * ex;
+        const y = mt * mt * sy + 2 * mt * t * cy + t * t * ey;
+        spawnParticle(
+          x,
+          y,
+          (Math.random() - 0.5) * 34,
+          -18 - Math.random() * 42,
+          1.8 + Math.random() * 2.6,
+          i % 3 === 0 ? secondary : color,
+          0.6 + Math.random() * 0.5,
+          'spark',
+          30
+        );
+      }
+
+      startLoopRef.current?.();
+    },
+
     spawnFloatingText(x, y, text, color, isCrit = false) {
       textsRef.current.push({
         x,
@@ -504,6 +568,54 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle>((_, ref) => {
 
         if (r.age >= r.duration) {
           rifts.splice(i, 1);
+        }
+      }
+
+      // 2b. Draw-flight arcane trail (curved glow + travelling head)
+      const drawTrails = drawTrailsRef.current;
+      for (let i = drawTrails.length - 1; i >= 0; i--) {
+        const tr = drawTrails[i];
+        tr.age += dt;
+        const p = Math.min(1, tr.age / tr.duration);
+        const fade = Math.sin(Math.min(1, p * 1.1) * Math.PI * 0.9);
+
+        ctx.save();
+        ctx.lineCap = 'round';
+
+        // Wide outer aura
+        ctx.globalAlpha = fade * 0.38;
+        ctx.strokeStyle = tr.color;
+        ctx.lineWidth = 16;
+        ctx.beginPath();
+        ctx.moveTo(tr.sx, tr.sy);
+        ctx.quadraticCurveTo(tr.cx, tr.cy, tr.ex, tr.ey);
+        ctx.stroke();
+
+        // Bright core line
+        ctx.globalAlpha = fade * 0.9;
+        ctx.strokeStyle = tr.secondary;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+
+        // Travelling light head along the arc
+        const ht = Math.min(1, p * 1.35);
+        const mt = 1 - ht;
+        const hx = mt * mt * tr.sx + 2 * mt * ht * tr.cx + ht * ht * tr.ex;
+        const hy = mt * mt * tr.sy + 2 * mt * ht * tr.cy + ht * ht * tr.ey;
+        const headGrad = ctx.createRadialGradient(hx, hy, 0, hx, hy, 28);
+        headGrad.addColorStop(0, 'rgba(255,255,255,0.95)');
+        headGrad.addColorStop(0.3, tr.secondary);
+        headGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = headGrad;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 28, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        if (tr.age >= tr.duration) {
+          drawTrails.splice(i, 1);
         }
       }
 
@@ -857,6 +969,7 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle>((_, ref) => {
 
       if (
         charges.length > 0 ||
+        drawTrails.length > 0 ||
         beams.length > 0 ||
         rifts.length > 0 ||
         slashes.length > 0 ||

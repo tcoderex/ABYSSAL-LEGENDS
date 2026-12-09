@@ -198,10 +198,20 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     : 1;
 
   const enlargeActive = enlargeOnHover && variant === 'hand' && hovered;
-  const effectiveScale = enlargeActive ? Math.max(tiltScale, 1.3) : tiltScale;
+  // Any card on the field lifts and zooms in place on hover.
+  const fieldHoverZoom = hovered && isOnField && !dragOverSelf && !isDragOrigin;
+  const effectiveScale = fieldHoverZoom
+    ? isHero
+      ? 1.34
+      : 1.42
+    : enlargeActive
+    ? Math.max(tiltScale, 1.3)
+    : tiltScale;
   const card3DTransform =
-    tilt.active || enlargeActive
-      ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(16px) scale(${effectiveScale})`
+    tilt.active || enlargeActive || fieldHoverZoom
+      ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translate3d(0, ${
+          fieldHoverZoom ? -14 : 0
+        }px, ${fieldHoverZoom ? 46 : 16}px) scale(${effectiveScale})`
       : 'perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
 
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -295,7 +305,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             : isValidTarget
             ? 'hover:-translate-y-2 z-30 ring-4 ring-rose-500 shadow-[0_0_24px_rgba(244,63,94,1)] animate-pulse'
             : 'hover:-translate-y-2 hover:z-40'
-        } ${isSpent ? 'opacity-80 saturate-[0.78]' : ''} ${
+        } ${fieldHoverZoom ? 'z-50' : ''} ${isSpent ? 'opacity-80 saturate-[0.78]' : ''} ${
           draggable ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
       >
@@ -311,7 +321,9 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             transform: card3DTransform,
             background: 'linear-gradient(165deg, #6b563c 0%, #241d17 50%, #443524 100%)',
             border: `2px solid ${borderCol}`,
-            boxShadow: dragOverSelf
+            boxShadow: fieldHoverZoom
+              ? '0 0 0 2px rgba(253,230,138,0.92), 0 0 34px rgba(253,230,138,0.72), 0 18px 40px rgba(0,0,0,0.94)'
+              : dragOverSelf
               ? '0 0 28px rgba(253,224,71,0.92), 0 6px 0 #1f1711, 0 16px 28px rgba(0,0,0,0.95)'
               : isSelected
               ? '0 0 24px rgba(253,224,71,0.88), 0 6px 0 #1f1711, 0 14px 28px rgba(0,0,0,0.94)'
@@ -321,7 +333,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           }}
         >
           {/* Specular Parallax 3D Sheen */}
-          {tilt.active && (
+          {(tilt.active || fieldHoverZoom) && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 rounded-t-[22px] rounded-b-[9px] z-30"
@@ -529,14 +541,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           : isOnField
           ? 'hover:-translate-y-1.5 hover:z-40'
           : 'hover:z-30 hover:-translate-y-2'
-      } ${enlargeActive ? 'z-50' : ''} ${isSpent && isHero ? 'opacity-80 saturate-[0.78]' : ''} ${
+      } ${enlargeActive || fieldHoverZoom ? 'z-50' : ''} ${isSpent && isHero ? 'opacity-80 saturate-[0.78]' : ''} ${
         draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
       style={{
         transform: card3DTransform,
         background: 'linear-gradient(165deg, #624e35 0%, #241d17 48%, #413322 100%)',
         border: `2px solid ${borderCol}`,
-        boxShadow: dragOverSelf
+        boxShadow: fieldHoverZoom
+          ? '0 0 0 2px rgba(253,230,138,0.92), 0 0 34px rgba(253,230,138,0.72), 0 18px 40px rgba(0,0,0,0.94)'
+          : dragOverSelf
           ? '0 0 28px rgba(253,224,71,0.92), 0 6px 0 #1c1510, 0 16px 30px rgba(0,0,0,0.95)'
           : isSelected
           ? '0 0 26px rgba(253,224,71,0.9), 0 6px 0 #1c1510, 0 16px 30px rgba(0,0,0,0.94)'
@@ -548,7 +562,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       }}
     >
       {/* 3D Specular Parallax Glare */}
-      {tilt.active && (
+      {(tilt.active || fieldHoverZoom) && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 rounded-[9px] z-30"
