@@ -84,11 +84,33 @@ function computeZoomPreviewPosition(target: HoverPreviewTarget) {
   const cardH = Math.round(346 * zoomScale);
   const pad = 12;
 
-  const centerX = target.rect.left + target.rect.width * 0.5;
-  const left = Math.max(pad, Math.min(vw - cardW - pad, centerX - cardW * 0.5));
-  // Anchor cleanly just above the hovered Hand card so the hand card underneath remains exposed for dragging/clicking
-  const rawTop = target.rect.top - cardH + 2;
-  const top = Math.max(pad, Math.min(vh - cardH - pad, rawTop));
+  // Hand cards: anchor cleanly just above so the hand stays exposed for dragging.
+  if (target.source === 'hand') {
+    const centerX = target.rect.left + target.rect.width * 0.5;
+    const left = Math.max(pad, Math.min(vw - cardW - pad, centerX - cardW * 0.5));
+    const top = Math.max(pad, Math.min(vh - cardH - pad, target.rect.top - cardH + 2));
+    return { left, top, zoomScale };
+  }
+
+  // Field cards: follow the hovered card, sitting beside it (right first, then
+  // left) so the preview tracks the card and never covers it.
+  const gap = 14;
+  const rightLeft = target.rect.left + target.rect.width + gap;
+  const leftLeft = target.rect.left - cardW - gap;
+  let left: number;
+  if (rightLeft + cardW <= vw - pad) {
+    left = rightLeft;
+  } else if (leftLeft >= pad) {
+    left = leftLeft;
+  } else {
+    left = Math.max(pad, Math.min(vw - cardW - pad, rightLeft));
+  }
+
+  const centerY = target.rect.top + target.rect.height * 0.5;
+  let top = Math.max(pad, Math.min(vh - cardH - pad, centerY - cardH * 0.5));
+  if (top + cardH > vh - pad) {
+    top = Math.max(pad, vh - cardH - pad);
+  }
 
   return { left, top, zoomScale };
 }
@@ -268,8 +290,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   ) => {
     if (phase !== 'player' || isPaused || resultSnapshot || inspectedCardPreview) return;
     if (dragSource !== null) return;
-    // Only spawn the large detailed GameCard zoom popup for Hand cards (field units use right-click preview)
-    if (target.source !== 'hand') return;
 
     cancelHoverTimers();
     const r = anchorEl.getBoundingClientRect();

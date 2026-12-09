@@ -413,7 +413,7 @@ export const GameCard: React.FC<GameCardProps> = ({
               {isEffectOpen && (
                 <div
                   className={`absolute inset-x-2.5 ${
-                    compact ? 'bottom-2 px-2.5 py-2' : 'bottom-4 px-3.5 py-3'
+                    compact ? 'bottom-1 px-2.5 py-2' : 'bottom-2.5 px-3.5 py-3'
                   } rounded-lg z-20 border border-amber-400/75 shadow-[0_8px_24px_rgba(0,0,0,0.9)]`}
                   style={{ background: 'rgba(18, 15, 19, 0.86)' }}
                 >
