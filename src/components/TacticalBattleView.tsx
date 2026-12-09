@@ -875,8 +875,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     phase === 'player' &&
                     !selectedIsHealer &&
                     (selectedAttackerSlot !== null ||
-                      (Boolean(draggingBoardUnit) && !draggingBoardUnit?.hasAttacked) ||
-                      hasReadyPlayerAttacker)
+                      (Boolean(draggingBoardUnit) && !draggingBoardUnit?.hasAttacked))
                   }
                   isDraggingActive={isDraggingActive}
                   animState={
