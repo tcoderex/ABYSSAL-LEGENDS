@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Home, LogOut, Play, RotateCcw, Skull, Swords, Trophy, X } from 'lucide-react';
+import { Heart, Home, LogOut, Play, RotateCcw, Skull, Swords, Trophy, X } from 'lucide-react';
 import type {
   BattleGridSnapshot,
   CardData,
@@ -27,6 +27,8 @@ import {
   GraveyardPileWidget,
   OrnateCardBack,
 } from './BattleCardTile';
+import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
+import { FantasyArt } from './FantasyArt';
 import { GameCard } from './GameCard';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
@@ -547,19 +549,31 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setCombatLog(`${unit.card.name} already attacked this turn — drag it to reposition.`);
       return;
     }
+    soundEngine.playClick();
     setSelectedAttackerSlot((prev) => (prev === slotIndex ? null : slotIndex));
     setCombatLog(
-      `Selected ${unit.card.name} — click or drag onto an Enemy card to attack, or drag to any Player slot.`
+      `⚔ READY: ${unit.card.name} — now LEFT CLICK an Enemy card to strike!`
     );
   };
 
   const handleEnemyBoardCardClick = (targetSlot: number) => {
     if (phase !== 'player' || isPaused || resultSnapshot) return;
     closeHoverImmediately();
+    const enemyUnit = grid.enemyBoard[targetSlot];
+    if (!enemyUnit) return;
+
     if (selectedAttackerSlot === null) {
-      setCombatLog('Click a ready unit on your Player Row first, or right-click any card to preview.');
+      setCombatLog('Click one of your ready units on the field first to select it, then click an Enemy card to strike!');
       return;
     }
+
+    const attacker = grid.playerBoard[selectedAttackerSlot];
+    if (!attacker || attacker.hasAttacked || attacker.currentHealth <= 0) {
+      setCombatLog('Selected unit has already attacked or is defeated. Choose another ready unit.');
+      setSelectedAttackerSlot(null);
+      return;
+    }
+
     executeBoardAttack(selectedAttackerSlot, targetSlot);
   };
 
@@ -683,6 +697,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const arenaBgSrc = cachedArtMap['bg-arena'] || BUNDLED_ART_URLS.arenaBg;
   const isDraggingHand = dragSource?.type === 'hand';
   const isDraggingBoard = dragSource?.type === 'board';
+  const isDraggingActive = dragSource !== null || selectedHandIdx !== null;
+  const hasReadyPlayerAttacker =
+    phase === 'player' && grid.playerBoard.some((u) => u && !u.hasAttacked);
   const draggingBoardUnit =
     dragSource?.type === 'board' ? grid.playerBoard[dragSource.slot] : null;
   const canSummon =
@@ -848,8 +865,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   isValidTarget={
                     phase === 'player' &&
                     (selectedAttackerSlot !== null ||
-                      (Boolean(draggingBoardUnit) && !draggingBoardUnit?.hasAttacked))
+                      (Boolean(draggingBoardUnit) && !draggingBoardUnit?.hasAttacked) ||
+                      hasReadyPlayerAttacker)
                   }
+                  isDraggingActive={isDraggingActive}
                   animState={
                     hitSlot?.side === 'enemy' && hitSlot.slot === idx
                       ? 'hit'
@@ -903,6 +922,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     slotNumber={idx + 1}
                     side="enemy"
                     isCenterHeroSlot={idx === 4}
+                    isDraggingActive={isDraggingActive}
                   />
                 </div>
               )
@@ -980,6 +1000,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     dragSource?.type === 'board' &&
                     dragSource.slot !== idx
                   }
+                  isDraggingActive={isDraggingActive}
                   draggable={phase === 'player' && !isPaused && !resultSnapshot}
                   onDragStart={(e) => {
                     closeHoverImmediately();
@@ -1058,6 +1079,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     isCenterHeroSlot={idx === 4}
                     canSummonHere={canSummon}
                     dropMode={canMoveBoard ? 'move' : canSummon ? 'summon' : 'none'}
+                    isDraggingActive={isDraggingActive}
                     onClick={() => handleSummonToSlot(idx)}
                     onDropCard={(e) => handleDropOnPlayerSlot(idx, e)}
                   />
@@ -1148,6 +1170,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   variant="hand"
                   isSelected={selectedHandIdx === idx}
                   isDragOrigin={dragSource?.type === 'hand' && dragSource.index === idx}
+                  isDraggingActive={isDraggingActive}
                   effectOpen={Boolean(effectOpenKeys[hKey])}
                   draggable={canDragCard}
                   onDragStart={(e) => {
@@ -1451,7 +1474,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         </div>
       )}
 
-      {/* RIGHT-CLICK FULL 3D FIELD & HAND CARD PREVIEW */}
+      {/* RIGHT-CLICK CARD PREVIEW MATCHING SCREENSHOT 2 */}
       {inspectedCardPreview && (
         <div
           data-testid="right-click-card-preview"
@@ -1463,47 +1486,130 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             e.preventDefault();
             setInspectedCardPreview(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-transparent cursor-pointer pointer-events-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative flex flex-col items-center gap-3 max-w-sm w-full"
+            className="relative w-[250px] sm:w-[280px] md:w-[305px] aspect-[1/1.42] rounded-[16px] p-[4px] select-none [transform-style:preserve-3d] shadow-[0_24px_65px_rgba(0,0,0,0.88),0_0_36px_rgba(245,185,66,0.6)] cursor-default animate-scale-in"
+            style={{
+              background: 'linear-gradient(165deg, #785a37 0%, #241d17 48%, #4f3b25 100%)',
+              border: '2.5px solid #f5b942',
+            }}
           >
-            <div className="flex items-center justify-between w-full px-3 py-1.5 rounded-lg bg-[#191411]/95 border border-[#8f6d3f] shadow-lg">
-              <span className="font-display text-[11px] font-bold tracking-[0.14em] text-[#f5d28c]">
-                {inspectedCardPreview.label}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playClick();
-                  setInspectedCardPreview(null);
-                }}
-                aria-label="Close card preview"
-                className="w-7 h-7 rounded flex items-center justify-center bg-[#2a211b] border border-[#8e6e43] text-amber-100 hover:border-amber-300 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            {/* Dynamic Side Bronze Diamond Rivets */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-amber-200/90 bg-amber-400 z-20 shadow-[0_0_8px_#f59e0b]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-amber-200/90 bg-amber-400 z-20 shadow-[0_0_8px_#f59e0b]"
+            />
 
-            <div className="drop-shadow-[0_24px_50px_rgba(0,0,0,0.96)]">
-              <GameCard
-                card={inspectedCardPreview.card}
-                cachedArtMap={cachedArtMap}
-                currentHealth={inspectedCardPreview.currentHealth}
-                maxHealth={inspectedCardPreview.maxHealth}
-                attackOverride={inspectedCardPreview.attack}
-                socketLayout="bottom"
-                enableTilt
-                idleBreathe
-                effectOpen={Boolean(effectOpenKeys[inspectedCardPreview.key])}
-                onToggleEffect={() => toggleEffectKey(inspectedCardPreview.key)}
-              />
-            </div>
+            <div className="relative w-full h-full rounded-[10px] overflow-hidden bg-[#100d14] border border-[#6b5232] flex flex-col justify-between">
+              {/* Top Header matching Screenshot 2: Type on Left with Name & Subtitle, Blue Power Orb on Right */}
+              <div className="relative flex items-center justify-between px-2.5 pt-2 pb-1.5 z-20 bg-gradient-to-b from-[#16110d]/95 via-[#140f0c]/85 to-transparent">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#1b1512] border border-amber-400/90 flex items-center justify-center shrink-0 shadow">
+                    <ElementEmblem
+                      element={inspectedCardPreview.card.element}
+                      className="w-3.5 h-3.5 sm:w-4 sm:h-4"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-display font-bold text-[#fde68a] text-[11px] sm:text-[12.5px] leading-tight truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                      {inspectedCardPreview.card.name}
+                    </div>
+                    <div className="font-semibold tracking-widest text-purple-200 uppercase text-[7px] sm:text-[8px] leading-none mt-0.5">
+                      {inspectedCardPreview.card.element}
+                    </div>
+                  </div>
+                </div>
 
-            <p className="text-[11px] text-[#cbbd9f] text-center">
-              Click the Rarity jewel to toggle Card Effect · Click outside or Esc to close
-            </p>
+                {/* Top-Right Blue POWER Orb (0-100) */}
+                <div
+                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center border border-amber-300 shadow-[0_0_12px_rgba(59,130,246,0.95)] shrink-0 ml-1.5"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)',
+                  }}
+                >
+                  <span className="font-display font-extrabold text-[10px] sm:text-[11.5px] text-white tabular-nums leading-none">
+                    {inspectedCardPreview.card.power}
+                  </span>
+                </div>
+              </div>
+
+              {/* Painted Creature / Hero Artwork filling the card body */}
+              <div className="absolute inset-0 z-0 overflow-hidden">
+                <FantasyArt
+                  artKey={inspectedCardPreview.card.artKey}
+                  customArtUrl={inspectedCardPreview.card.customArtUrl}
+                  cachedArtMap={cachedArtMap}
+                  alt={inspectedCardPreview.card.name}
+                  className="animate-card-breathe"
+                />
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      'linear-gradient(to bottom, rgba(16,13,18,0.75) 0%, transparent 22%, transparent 58%, rgba(16,13,18,0.88) 100%)',
+                  }}
+                />
+              </div>
+
+              {/* Lower Overlay CARD EFFECT Box (Shown only when 'i' button is toggled) */}
+              {Boolean(effectOpenKeys[inspectedCardPreview.key]) && (
+                <div className="relative mx-2 sm:mx-2.5 mb-1.5 z-20 rounded-md p-2 bg-[#0c0a10]/95 border border-amber-400/80 shadow-[0_4px_16px_rgba(0,0,0,0.92)] animate-scale-in">
+                  <div className="flex items-center justify-between mb-0.5">
+                    <span className="font-display font-bold text-[9px] sm:text-[10px] text-[#fcd34d] tracking-wider">
+                      CARD EFFECT:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleEffectKey(inspectedCardPreview.key);
+                      }}
+                      className="w-4 h-4 rounded-full border border-amber-400 bg-amber-400/20 text-amber-200 text-[9px] flex items-center justify-center font-bold cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <p className="font-sans text-[8.5px] sm:text-[9.5px] text-[#f3efe8] leading-snug">
+                    {inspectedCardPreview.card.effectText}
+                  </p>
+                </div>
+              )}
+
+              {/* Bottom Stat Bar: / ATTACK | RARITY JEWEL | HEALTH ♥ */}
+              <div className="relative grid grid-cols-[1fr_auto_1fr] items-center px-2.5 py-1.5 bg-gradient-to-b from-[#2e231c] to-[#15110d] border-t border-[#735938] shrink-0 z-20">
+                <span className="justify-self-start font-display font-bold text-white text-[11px] sm:text-[12px] tracking-tight whitespace-nowrap leading-none">
+                  / {inspectedCardPreview.attack}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    soundEngine.playCardOverlay();
+                    toggleEffectKey(inspectedCardPreview.key);
+                  }}
+                  title="Toggle Card Effect"
+                  aria-label="Toggle Card Effect"
+                  className="justify-self-center flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-400/80 bg-gradient-to-b from-[#3a2d21] to-[#1a140f] hover:border-amber-200 cursor-pointer shadow focus-visible:outline-none"
+                >
+                  <div className="scale-65 origin-center">
+                    <RarityGemIcon rarity={inspectedCardPreview.card.rarity} />
+                  </div>
+                </button>
+
+                <span className="justify-self-end font-display font-bold text-white text-[11px] sm:text-[12px] tracking-tight whitespace-nowrap leading-none flex items-center gap-1">
+                  {inspectedCardPreview.currentHealth}
+                  <Heart className="w-3 h-3 text-rose-500 fill-rose-600 inline shrink-0" />
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       )}

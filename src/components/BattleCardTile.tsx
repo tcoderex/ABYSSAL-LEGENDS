@@ -46,6 +46,7 @@ interface BattleCardTileProps {
   isSpent?: boolean;
   isDragOrigin?: boolean;
   canAcceptDrop?: boolean;
+  isDraggingActive?: boolean;
   animState?: 'idle' | 'hit' | 'lunge-up' | 'lunge-down';
   effectOpen?: boolean;
   draggable?: boolean;
@@ -77,6 +78,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   isSpent = false,
   isDragOrigin = false,
   canAcceptDrop = false,
+  isDraggingActive = false,
   animState = 'idle',
   effectOpen = false,
   draggable = false,
@@ -119,12 +121,10 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     : isSelected
     ? '#fde047'
     : isValidTarget
-    ? '#fb7185'
-    : isCommander || isHero
-    ? commanderColor
-    : canAcceptDrop
-    ? '#fbbf24'
-    : rStyle.border;
+    ? '#fde047'
+    : variant === 'hand'
+    ? '#60a5fa' // Playable cards in hand are blue
+    : '#78716c'; // Base cards / field units are neutral stone grey (#78716c) unless selected/target
 
   const animClass =
     animState === 'hit'
@@ -169,7 +169,21 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(16px) scale(${tiltScale})`
     : 'perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
 
-  const triggerCardClick = () => {
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handlePointerDown = (e: React.MouseEvent) => {
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
+    onMouseDown?.();
+  };
+
+  const triggerCardClick = (e?: React.MouseEvent) => {
+    if (e && pointerStartRef.current) {
+      const dx = Math.abs(e.clientX - pointerStartRef.current.x);
+      const dy = Math.abs(e.clientY - pointerStartRef.current.y);
+      if (dx > 9 || dy > 9) {
+        return; // Drag in progress
+      }
+    }
     soundEngine.playClick();
     onClick?.();
   };
@@ -200,6 +214,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           localRef.current = el;
           tileRef?.(el);
         }}
+        onClick={triggerCardClick}
         draggable={draggable}
         onDragStart={(e) => {
           resetTilt();
@@ -215,7 +230,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           e.preventDefault();
           onContextMenu(e);
         }}
-        onMouseDown={onMouseDown}
+        onMouseDown={handlePointerDown}
         onMouseMove={handleMouseMove}
         onMouseEnter={() => {
           if (localRef.current) onHoverStart?.(localRef.current);
@@ -224,12 +239,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           resetTilt();
           onHoverEnd?.();
         }}
-        title={isOnField ? 'Drag to move/swap or attack · Right-click to preview card' : undefined}
-        className={`group/field relative ${MONSTER_SLOT_SIZE} animate-summon-puff select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] ${animClass} ${
+        title={isOnField ? 'Click to select / attack · Right-click to preview' : undefined}
+        className={`group/field relative ${MONSTER_SLOT_SIZE} animate-summon-puff select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
           isDragOrigin ? 'opacity-45 scale-95' : ''
         } ${
-          isSelected || dragOverSelf
-            ? 'scale-[1.06] -translate-y-2 z-30'
+          isSelected
+            ? 'scale-[1.08] -translate-y-2.5 z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)]'
+            : dragOverSelf
+            ? 'scale-[1.06] -translate-y-2 z-30 ring-2 ring-amber-300'
+            : isValidTarget
+            ? 'hover:-translate-y-2 z-30 ring-4 ring-rose-500 shadow-[0_0_24px_rgba(244,63,94,1)] animate-pulse'
             : 'hover:-translate-y-2 hover:z-40'
         } ${isSpent ? 'opacity-80 saturate-[0.78]' : ''} ${
           draggable ? 'cursor-grab active:cursor-grabbing' : ''
@@ -267,16 +286,22 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             />
           )}
 
-          {/* Subtle Side Bronze Diamond Rivets */}
+          {/* Dynamic Side Bronze Diamond Rivets (subtle and transparent when idle, full size and glowing when dragging) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -left-[4.5px] top-[54%] -translate-y-1/2 w-2 h-2 rotate-45 border border-amber-200/80 z-20"
-            style={{ background: rStyle.border }}
+            className={`pointer-events-none absolute -left-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
+              isDraggingActive || dragOverSelf || canAcceptDrop
+                ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
+                : 'w-1.5 h-1.5 opacity-35 bg-amber-500/50 border border-amber-300/40 scale-90'
+            }`}
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-[4.5px] top-[54%] -translate-y-1/2 w-2 h-2 rotate-45 border border-amber-200/80 z-20"
-            style={{ background: rStyle.border }}
+            className={`pointer-events-none absolute -right-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
+              isDraggingActive || dragOverSelf || canAcceptDrop
+                ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
+                : 'w-1.5 h-1.5 opacity-35 bg-amber-500/50 border border-amber-300/40 scale-90'
+            }`}
           />
 
           <div className="relative w-full h-full rounded-t-[19px] sm:rounded-t-[21px] rounded-b-[8px] overflow-hidden bg-[#100e13] border border-[#6a5337] flex flex-col">
@@ -390,9 +415,14 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </div>
           </div>
 
-          {/* Top-Left Blue POWER Orb */}
+          {/* Top-Left Element Emblem Medallion (Type on top-left, matching Hero) */}
+          <div className="pointer-events-none absolute -top-1.5 -left-1.5 w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full bg-[#1a1513] border border-amber-400/85 flex items-center justify-center shadow-[0_0_10px_rgba(0,0,0,0.85)] z-20">
+            <ElementEmblem element={card.element} className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+          </div>
+
+          {/* Top-Right Blue POWER Orb (Power on top-right, matching Hero) */}
           <div
-            className="pointer-events-none absolute -top-1.5 -left-1.5 w-5.5 h-5.5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center border border-amber-300 shadow-[0_0_10px_rgba(59,130,246,0.95)] z-20"
+            className="pointer-events-none absolute -top-1.5 -right-1.5 w-5.5 h-5.5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center border border-amber-300 shadow-[0_0_10px_rgba(59,130,246,0.95)] z-20"
             style={{
               background:
                 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)',
@@ -402,23 +432,23 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
               {card.power}
             </span>
           </div>
+        </div>
 
-          {/* Top-Right Element Emblem Medallion */}
-          <div className="pointer-events-none absolute -top-1.5 -right-1.5 w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full bg-[#1a1513] border border-amber-400/85 flex items-center justify-center shadow z-20">
-            <ElementEmblem element={card.element} className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+        {/* Action Status Badges for Click Selection and Attack */}
+        {isSelected && (
+          <div className="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-[#2b1f13] border border-amber-400 shadow-[0_0_12px_#fbbf24] whitespace-nowrap">
+            <span className="font-display text-[7.5px] font-extrabold tracking-wider text-amber-200">
+              READY
+            </span>
           </div>
-        </div>
-
-        {/* Compact Field Hover Nameplate */}
-        <div
-          className={`pointer-events-none opacity-0 group-hover/field:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 ${
-            ownerSide === 'enemy' ? '-bottom-7' : '-top-7'
-          } z-50 px-2 py-0.5 rounded bg-[#14100d]/95 border border-amber-400/75 shadow-lg whitespace-nowrap`}
-        >
-          <span className="font-display text-[8.5px] font-bold tracking-wide text-[#f8e7c2]">
-            {card.name} · Right-click preview
-          </span>
-        </div>
+        )}
+        {isValidTarget && ownerSide === 'enemy' && (
+          <div className="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-[#2b1216] border border-rose-500 shadow-[0_0_12px_#f43f5e] whitespace-nowrap">
+            <span className="font-display text-[7.5px] font-extrabold tracking-wider text-rose-200">
+              STRIKE
+            </span>
+          </div>
+        )}
       </div>
     );
   }
@@ -432,6 +462,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         localRef.current = el;
         tileRef?.(el);
       }}
+      onClick={triggerCardClick}
       draggable={draggable}
       onDragStart={(e) => {
         resetTilt();
@@ -447,7 +478,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         e.preventDefault();
         onContextMenu(e);
       }}
-      onMouseDown={onMouseDown}
+      onMouseDown={handlePointerDown}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => {
         if (localRef.current) onHoverStart?.(localRef.current);
@@ -456,15 +487,19 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         resetTilt();
         onHoverEnd?.();
       }}
-      title={isOnField ? 'Drag to move/swap or attack · Right-click to preview card' : 'Drag to field or click to summon · Right-click to preview'}
-      className={`group/field relative ${sizeClass} rounded-[10px] p-[3.5px] select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] ${animClass} ${
+      title={isOnField ? 'Click to select / attack · Right-click to preview' : 'Click or Drag to summon · Right-click to preview'}
+      className={`group/field relative ${sizeClass} rounded-[10px] p-[3.5px] select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
         isDragOrigin ? 'opacity-45 scale-95' : ''
       } ${
-        isSelected || dragOverSelf
-          ? '-translate-y-2 z-30'
+        isSelected
+          ? 'scale-[1.08] -translate-y-2.5 z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)]'
+          : dragOverSelf
+          ? 'scale-[1.06] -translate-y-2 z-30 ring-2 ring-amber-300'
+          : isValidTarget
+          ? 'hover:-translate-y-2 z-30 ring-4 ring-rose-500 shadow-[0_0_24px_rgba(244,63,94,1)] animate-pulse'
           : isOnField
           ? 'hover:-translate-y-1.5 hover:z-40'
-          : 'hover:z-30'
+          : 'hover:z-30 hover:-translate-y-2'
       } ${isSpent && isHero ? 'opacity-80 saturate-[0.78]' : ''} ${
         draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
@@ -494,16 +529,22 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         />
       )}
 
-      {/* Decorative Side Bronze Diamond Rivets matching GameCard */}
+      {/* Dynamic Side Bronze Diamond Rivets (subtle and transparent when idle, glowing when dragging) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -left-[5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-amber-200/80 z-20"
-        style={{ background: rStyle.border }}
+        className={`pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
+          isDraggingActive || dragOverSelf || canAcceptDrop
+            ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
+            : 'w-1.5 h-1.5 opacity-35 bg-amber-500/50 border border-amber-300/40 scale-90'
+        }`}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-[5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-amber-200/80 z-20"
-        style={{ background: rStyle.border }}
+        className={`pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
+          isDraggingActive || dragOverSelf || canAcceptDrop
+            ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
+            : 'w-1.5 h-1.5 opacity-35 bg-amber-500/50 border border-amber-300/40 scale-90'
+        }`}
       />
 
       <div className="relative w-full h-full rounded-[7px] overflow-hidden bg-[#121014] border border-[#5b4831] flex flex-col">
@@ -556,41 +597,32 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </div>
           )}
 
-          {/* Clean Flex Top Header Strip (Card Name/Type NEVER collides with top-right POWER orb) */}
-          <div
-            className={`absolute top-0 inset-x-0 flex items-start justify-between gap-1 ${
-              isHero ? 'px-1.5 sm:px-2 pt-1 sm:pt-1.5' : 'px-1 sm:px-1.5 pt-1'
-            } z-10`}
-          >
-            <div className="flex items-center gap-1 min-w-0 flex-1">
+          {/* Top Header Row for all cards (Hero on field & Hand cards): Type on top-left, Power on top-right, NO static text obstructing the artwork */}
+          <div className="absolute top-1 inset-x-1.5 flex items-center justify-between pointer-events-none z-10">
+            {/* Top-Left Element Emblem Medallion (Type) */}
+            <div
+              className={`rounded-full bg-[#1a1513] border border-amber-400/90 flex items-center justify-center shadow-[0_0_10px_rgba(0,0,0,0.85)] ${
+                isHero
+                  ? 'w-5 h-5 sm:w-6 sm:h-6 xl:w-7 xl:h-7'
+                  : 'w-4.5 h-4.5 sm:w-5 sm:h-5 xl:w-6 xl:h-6'
+              }`}
+            >
               <ElementEmblem
                 element={card.element}
-                className={isHero ? 'w-3 h-3 xl:w-4 xl:h-4 shrink-0' : 'hidden xl:block w-3.5 h-3.5 shrink-0'}
+                className={
+                  isHero
+                    ? 'w-3 h-3 sm:w-3.5 sm:h-3.5 xl:w-4.5 xl:h-4.5'
+                    : 'w-2.5 h-2.5 sm:w-3 sm:h-3 xl:w-3.5 xl:h-3.5'
+                }
               />
-              <div className="min-w-0 flex-1">
-                <div
-                  className={`font-display font-bold text-[#f8eedb] drop-shadow-[0_1px_2px_rgba(0,0,0,0.98)] leading-[1.08] truncate ${
-                    isHero
-                      ? 'text-[8.5px] sm:text-[9.5px] xl:text-[11px]'
-                      : 'text-[7.5px] sm:text-[8.5px] xl:text-[9.5px]'
-                  }`}
-                >
-                  {card.name}
-                </div>
-                <div
-                  className={`font-semibold tracking-wider text-purple-200/90 truncate leading-none mt-0.5 ${
-                    isHero ? 'text-[6px] sm:text-[7px] xl:text-[8px]' : 'text-[5.5px] sm:text-[6.5px]'
-                  }`}
-                >
-                  {card.element}
-                </div>
-              </div>
             </div>
 
-            {/* Top-Right POWER Orb (0-100) cleanly inside flex row */}
+            {/* Top-Right Blue POWER Orb (Power) */}
             <div
-              className={`shrink-0 rounded-full flex items-center justify-center border border-amber-300 shadow-[0_0_10px_rgba(59,130,246,0.92)] ${
-                isHero ? 'w-5 h-5 sm:w-5.5 sm:h-5.5 xl:w-7 xl:h-7' : 'w-4.5 h-4.5 sm:w-5 sm:h-5 xl:w-6 xl:h-6'
+              className={`rounded-full flex items-center justify-center border border-amber-300 shadow-[0_0_10px_rgba(59,130,246,0.92)] ${
+                isHero
+                  ? 'w-5 h-5 sm:w-6 sm:h-6 xl:w-7 xl:h-7'
+                  : 'w-4.5 h-4.5 sm:w-5 sm:h-5 xl:w-6 xl:h-6'
               }`}
               style={{
                 background:
@@ -599,7 +631,9 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             >
               <span
                 className={`font-display font-extrabold text-white tabular-nums leading-none ${
-                  isHero ? 'text-[8px] sm:text-[9px] xl:text-[11px]' : 'text-[7px] sm:text-[8.5px] xl:text-[10px]'
+                  isHero
+                    ? 'text-[8.5px] sm:text-[9.5px] xl:text-[11px]'
+                    : 'text-[7px] sm:text-[8px] xl:text-[9.5px]'
                 }`}
               >
                 {card.power}
@@ -711,6 +745,33 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Target Action Badges for Click Selection and Attack */}
+      {isSelected && (
+        <div className="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-[#2b1f13] border border-amber-400 shadow-[0_0_12px_#fbbf24] whitespace-nowrap">
+          <span className="font-display text-[7.5px] font-extrabold tracking-wider text-amber-200">
+            READY
+          </span>
+        </div>
+      )}
+      {isValidTarget && ownerSide === 'enemy' && (
+        <div className="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-[#2b1216] border border-rose-500 shadow-[0_0_12px_#f43f5e] whitespace-nowrap">
+          <span className="font-display text-[7.5px] font-extrabold tracking-wider text-rose-200">
+            STRIKE
+          </span>
+        </div>
+      )}
+
+      {/* Compact Hover Nameplate for Hero & Hand */}
+      <div
+        className={`pointer-events-none opacity-0 group-hover/field:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 ${
+          isHero && ownerSide === 'enemy' ? '-bottom-7' : '-top-7'
+        } z-50 px-2 py-0.5 rounded bg-[#14100d]/95 border border-amber-400/75 shadow-lg whitespace-nowrap`}
+      >
+        <span className="font-display text-[8.5px] font-bold tracking-wide text-[#f8e7c2]">
+          {card.name} · {isOnField ? 'Right-click to preview' : 'Click or Drag to summon'}
+        </span>
+      </div>
     </div>
   );
 };
@@ -757,6 +818,7 @@ export const EmptyBoardSlot: React.FC<{
   isCenterHeroSlot?: boolean;
   canSummonHere?: boolean;
   dropMode?: 'none' | 'summon' | 'move';
+  isDraggingActive?: boolean;
   onClick?: () => void;
   onDropCard?: (e: React.DragEvent<HTMLButtonElement>) => void;
 }> = ({
@@ -765,6 +827,7 @@ export const EmptyBoardSlot: React.FC<{
   isCenterHeroSlot = false,
   canSummonHere = false,
   dropMode = canSummonHere ? 'summon' : 'none',
+  isDraggingActive = false,
   onClick,
   onDropCard,
 }) => {

@@ -314,6 +314,10 @@ export function moveOrSwapBoardUnit(
   }
 
   const board = side === 'player' ? [...state.playerBoard] : [...state.enemyBoard];
+  // Do not allow moving the Hero / Commander in center Slot 5 (index 4)
+  if (side === 'player' && fromSlot === 4) {
+    return { nextState: state, moved: false, action: 'none' };
+  }
   const sourceUnit = board[fromSlot];
   if (!sourceUnit || sourceUnit.currentHealth <= 0) {
     return { nextState: state, moved: false, action: 'none' };
