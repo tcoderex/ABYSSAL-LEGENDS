@@ -60,6 +60,8 @@ interface BattleCardTileProps {
   /** Color of the target diamonds when isValidTarget (red/green/blue/purple). */
   targetColor?: 'red' | 'green' | 'blue' | 'purple';
   isSpent?: boolean;
+  /** Hand cards gently enlarge by 30% on hover instead of opening the big preview. */
+  enlargeOnHover?: boolean;
   isDragOrigin?: boolean;
   canAcceptDrop?: boolean;
   isDraggingActive?: boolean;
@@ -94,6 +96,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   isValidTarget = false,
   targetColor = 'red',
   isSpent = false,
+  enlargeOnHover = false,
   isDragOrigin = false,
   canAcceptDrop = false,
   isDraggingActive = false,
@@ -116,6 +119,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const localRef = useRef<HTMLDivElement | null>(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
   const [dragOverSelf, setDragOverSelf] = useState(false);
+  const [hovered, setHovered] = useState(false);
 
   const rStyle = RARITY_FRAME[card.rarity];
   const elemGlow = ELEMENT_AURA[card.element] || rStyle.glow;
@@ -193,9 +197,12 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     ? 1.05
     : 1;
 
-  const card3DTransform = tilt.active
-    ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(16px) scale(${tiltScale})`
-    : 'perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
+  const enlargeActive = enlargeOnHover && variant === 'hand' && hovered;
+  const effectiveScale = enlargeActive ? Math.max(tiltScale, 1.3) : tiltScale;
+  const card3DTransform =
+    tilt.active || enlargeActive
+      ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(16px) scale(${effectiveScale})`
+      : 'perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
 
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -269,9 +276,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         onMouseDown={handlePointerDown}
         onMouseMove={handleMouseMove}
         onMouseEnter={() => {
+          setHovered(true);
           if (localRef.current) onHoverStart?.(localRef.current);
         }}
         onMouseLeave={() => {
+          setHovered(false);
           resetTilt();
           onHoverEnd?.();
         }}
@@ -499,9 +508,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       onMouseDown={handlePointerDown}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => {
+        setHovered(true);
         if (localRef.current) onHoverStart?.(localRef.current);
       }}
       onMouseLeave={() => {
+        setHovered(false);
         resetTilt();
         onHoverEnd?.();
       }}
@@ -518,7 +529,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           : isOnField
           ? 'hover:-translate-y-1.5 hover:z-40'
           : 'hover:z-30 hover:-translate-y-2'
-      } ${isSpent && isHero ? 'opacity-80 saturate-[0.78]' : ''} ${
+      } ${enlargeActive ? 'z-50' : ''} ${isSpent && isHero ? 'opacity-80 saturate-[0.78]' : ''} ${
         draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
       style={{

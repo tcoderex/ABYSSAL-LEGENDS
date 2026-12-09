@@ -519,15 +519,27 @@ export function savePersistedDeck(ids: string[]): void {
 export function loadPersistedSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-    if (!raw) return { soundVolume: 70, ambientEnabled: true, adminActivated: false };
+    if (!raw)
+      return {
+        soundVolume: 70,
+        ambientEnabled: true,
+        adminActivated: false,
+        handPreviewMode: 'preview',
+      };
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
     return {
       soundVolume: clampNumber(parsed.soundVolume ?? 70, 0, 100),
       ambientEnabled: parsed.ambientEnabled !== undefined ? Boolean(parsed.ambientEnabled) : true,
       adminActivated: Boolean(parsed.adminActivated),
+      handPreviewMode: parsed.handPreviewMode === 'enlarge' ? 'enlarge' : 'preview',
     };
   } catch {
-    return { soundVolume: 70, ambientEnabled: true, adminActivated: false };
+    return {
+      soundVolume: 70,
+      ambientEnabled: true,
+      adminActivated: false,
+      handPreviewMode: 'preview',
+    };
   }
 }
 

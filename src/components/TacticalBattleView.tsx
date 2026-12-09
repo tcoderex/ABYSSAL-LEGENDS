@@ -119,6 +119,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   allCards,
   chosenHeroIds,
   cachedArtMap,
+  settings,
   onExitToMenu,
   onGameStateChange,
 }) => {
@@ -136,6 +137,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [selectedAttackerSlot, setSelectedAttackerSlot] = useState<number | null>(null);
   const [effectOpenKeys, setEffectOpenKeys] = useState<Record<string, boolean>>({});
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewTarget | null>(null);
+  const [hoverPreviewVisible, setHoverPreviewVisible] = useState(false);
   const [inspectedCardPreview, setInspectedCardPreview] = useState<{
     key: string;
     card: CardData;
@@ -290,6 +292,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   ) => {
     if (phase !== 'player' || isPaused || resultSnapshot || inspectedCardPreview) return;
     if (dragSource !== null) return;
+    // Enlarge mode turns hand hover into an in-place zoom instead of the big preview.
+    if (settings.handPreviewMode === 'enlarge' && target.source === 'hand') return;
 
     cancelHoverTimers();
     const r = anchorEl.getBoundingClientRect();
@@ -298,10 +302,17 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       rect: { left: r.left, top: r.top, width: r.width, height: r.height },
     };
 
+    // Hand previews after 1s, field previews after 2s (as requested).
+    const delay = target.source === 'hand' ? 1000 : 2000;
     hoverOpenTimerRef.current = window.setTimeout(() => {
       setHoverPreview(nextTarget);
+      setHoverPreviewVisible(false);
+      // Double rAF lets the fade-in transition run from opacity 0.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setHoverPreviewVisible(true));
+      });
       hoverOpenTimerRef.current = null;
-    }, 135);
+    }, delay);
   };
 
   const scheduleHoverClose = () => {
@@ -312,14 +323,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (hoverCloseTimerRef.current !== null) {
       clearTimeout(hoverCloseTimerRef.current);
     }
+    // Keep the preview mounted while it fades out, then unmount.
+    setHoverPreviewVisible(false);
+    const fadeOutMs = hoverPreview?.source === 'hand' ? 400 : 500;
     hoverCloseTimerRef.current = window.setTimeout(() => {
       setHoverPreview(null);
       hoverCloseTimerRef.current = null;
-    }, 75);
+    }, fadeOutMs);
   };
 
   const closeHoverImmediately = () => {
     cancelHoverTimers();
+    setHoverPreviewVisible(false);
     setHoverPreview(null);
   };
 
@@ -1262,6 +1277,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     )
                   }
                   onHoverEnd={scheduleHoverClose}
+                  enlargeOnHover={settings.handPreviewMode === 'enlarge'}
                   ariaLabel={`Hand card ${card.name} (${card.attack} Attack, ${card.health} Health)`}
                 />
               </div>
@@ -1294,7 +1310,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         </div>
       </footer>
 
-      {/* IN-PLACE 3D ZOOMED HOVER CARD PREVIEW (Dwells 135ms, scales smoothly to viewport, never blocks summoning) */}
+      {/* IN-PLACE 3D ZOOMED HOVER CARD PREVIEW (1s hand / 2s field dwell, fade in/out) */}
       {hoverPreview && zoomPos && phase === 'player' && !isPaused && !resultSnapshot && (
         <div
           data-testid="hover-card-preview"
@@ -1303,6 +1319,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               clearTimeout(hoverCloseTimerRef.current);
               hoverCloseTimerRef.current = null;
             }
+            setHoverPreviewVisible(true);
           }}
           onMouseLeave={closeHoverImmediately}
           onClick={handleZoomCardBodyClick}
@@ -1311,6 +1328,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             top: `${zoomPos.top}px`,
             transform: `scale(${zoomPos.zoomScale})`,
             transformOrigin: 'top left',
+            opacity: hoverPreviewVisible ? 1 : 0,
+            transition: `opacity ${
+              hoverPreviewVisible
+                ? hoverPreview.source === 'hand'
+                  ? 400
+                  : 1000
+                : 500
+            }ms ease`,
           }}
           className="fixed z-40 cursor-pointer drop-shadow-[0_18px_40px_rgba(0,0,0,0.95)]"
         >

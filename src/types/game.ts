@@ -135,6 +135,8 @@ export interface GameSettings {
   soundVolume: number; // 0 - 100, default 70
   ambientEnabled: boolean; // default true
   adminActivated: boolean;
+  /** How hovering a hand card behaves: show the big card preview or enlarge the card by 30%. */
+  handPreviewMode: 'preview' | 'enlarge';
 }
 
 export interface BattleStatsSnapshot {

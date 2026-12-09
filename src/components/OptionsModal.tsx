@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, Settings, X, Layers, PlusSquare } from 'lucide-react';
+import { Volume2, Settings, X, Layers, PlusSquare, Maximize2, Eye } from 'lucide-react';
 import type { GameSettings } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -124,6 +124,54 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 }`}
               >
                 {settings.ambientEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          </div>
+
+          {/* HAND CARD HOVER Behaviour Section */}
+          <div className="fantasy-inset rounded-lg p-4">
+            <div className="flex items-center gap-2 mb-3">
+              {settings.handPreviewMode === 'enlarge' ? (
+                <Maximize2 className="w-4 h-4 text-[#e6b96d]" />
+              ) : (
+                <Eye className="w-4 h-4 text-[#e6b96d]" />
+              )}
+              <span className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                HAND CARD HOVER
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-pressed={settings.handPreviewMode === 'preview'}
+                onClick={() => {
+                  soundEngine.playToggle(false);
+                  onUpdateSettings({ ...settings, handPreviewMode: 'preview' });
+                }}
+                className={`py-2 px-2 rounded-lg border text-[11px] font-display font-bold tracking-wider cursor-pointer transition-colors flex flex-col items-center gap-1 ${
+                  settings.handPreviewMode === 'preview'
+                    ? 'bg-amber-900/70 border-amber-400/70 text-amber-100'
+                    : 'bg-[#251f1b] border-[#5f4b32] text-[#a99a82] hover:border-[#8e6e43]'
+                }`}
+              >
+                <Eye className="w-4 h-4" />
+                PREVIEW CARD
+              </button>
+              <button
+                type="button"
+                aria-pressed={settings.handPreviewMode === 'enlarge'}
+                onClick={() => {
+                  soundEngine.playToggle(true);
+                  onUpdateSettings({ ...settings, handPreviewMode: 'enlarge' });
+                }}
+                className={`py-2 px-2 rounded-lg border text-[11px] font-display font-bold tracking-wider cursor-pointer transition-colors flex flex-col items-center gap-1 ${
+                  settings.handPreviewMode === 'enlarge'
+                    ? 'bg-amber-900/70 border-amber-400/70 text-amber-100'
+                    : 'bg-[#251f1b] border-[#5f4b32] text-[#a99a82] hover:border-[#8e6e43]'
+                }`}
+              >
+                <Maximize2 className="w-4 h-4" />
+                ENLARGE +30%
               </button>
             </div>
           </div>
