@@ -129,6 +129,19 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [dragSource, setDragSource] = useState<
     { type: 'hand'; index: number } | { type: 'board'; slot: number } | null
   >(null);
+  // Custom pointer drag for hand cards: the card floats centered under the cursor
+  // with live 3D tilt so the physical pickup feels direct and weighty.
+  const [handDrag, setHandDrag] = useState<{
+    index: number;
+    card: CardData;
+    x: number;
+    y: number;
+    tiltX: number;
+    tiltY: number;
+    hoverSlot: number | null;
+  } | null>(null);
+  const handDragCleanupRef = useRef<(() => void) | null>(null);
+  const suppressHandClickRef = useRef(false);
   const [selectedAttackerSlot, setSelectedAttackerSlot] = useState<number | null>(null);
   const [effectOpenKeys, setEffectOpenKeys] = useState<Record<string, boolean>>({});
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewTarget | null>(null);
@@ -236,6 +249,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (prevLen === null || len !== prevLen + 1) return;
     const card = grid.playerHand[len - 1];
     if (!card) return;
+    console.log('[Draw Animation] Card draw detected, launching flight animation for:', card.name);
     setHoveredHandIdx(null);
     setDrawFlight({ card, key: `draw-${Date.now()}-${len}` });
   }, [grid.playerHand]);
@@ -243,106 +257,118 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   // Animate the flying card along a quadratic arc into the player's hand.
   useEffect(() => {
     if (!drawFlight) return;
-    const el = drawFlightRef.current;
-    const handEl = handRef.current;
-    const deckEl = document.querySelector(
-      '[data-testid="player-deck"]'
-    ) as HTMLElement | null;
-    if (!el || !handEl || !deckEl) {
-      setDrawFlight(null);
-      return;
-    }
+    
+    // Wait for DOM to be ready after React render
+    const runAnimation = () => {
+      const el = drawFlightRef.current;
+      const handEl = handRef.current;
+      const deckEl = document.querySelector(
+        '[data-testid="player-deck"]'
+      ) as HTMLElement | null;
+      if (!el || !handEl || !deckEl) {
+        console.log('[Draw Animation] Missing elements:', { el: !!el, handEl: !!handEl, deckEl: !!deckEl });
+        setDrawFlight(null);
+        return;
+      }
 
-    const reduceMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion) {
-      setDrawFlight(null);
-      setLandedHandIdx(grid.playerHand.length - 1);
-      return;
-    }
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduceMotion) {
+        setDrawFlight(null);
+        setLandedHandIdx(grid.playerHand.length - 1);
+        return;
+      }
 
-    const deckRect = deckEl.getBoundingClientRect();
-    const targetEl = (handEl.lastElementChild as HTMLElement | null) ?? handEl;
-    const targetRect = targetEl.getBoundingClientRect();
-    const ownRect = el.getBoundingClientRect();
+      const deckRect = deckEl.getBoundingClientRect();
+      const targetEl = (handEl.lastElementChild as HTMLElement | null) ?? handEl;
+      const targetRect = targetEl.getBoundingClientRect();
+      const ownRect = el.getBoundingClientRect();
 
-    const startX = deckRect.left + deckRect.width / 2 - ownRect.width / 2;
-    const startY = deckRect.top + deckRect.height / 2 - ownRect.height / 2;
-    const endX = targetRect.left + targetRect.width / 2 - ownRect.width / 2;
-    const endY = targetRect.top + targetRect.height / 2 - ownRect.height / 2;
-    const ctrlX = (startX + endX) / 2;
-    const ctrlY = Math.min(startY, endY) - Math.max(90, Math.abs(endX - startX) * 0.22);
+      const startX = deckRect.left + deckRect.width / 2 - ownRect.width / 2;
+      const startY = deckRect.top + deckRect.height / 2 - ownRect.height / 2;
+      const endX = targetRect.left + targetRect.width / 2 - ownRect.width / 2;
+      const endY = targetRect.top + targetRect.height / 2 - ownRect.height / 2;
+      const ctrlX = (startX + endX) / 2;
+      const ctrlY = Math.min(startY, endY) - Math.max(90, Math.abs(endX - startX) * 0.22);
 
-    // Land perfectly aligned with the hand card's fan rotation
-    const readRotation = (el: HTMLElement): number => {
-      const m = getComputedStyle(el).transform;
-      if (!m || m === 'none') return 0;
-      const flat = m.match(/matrix\(([^)]+)\)/)?.[1] ?? m.match(/matrix3d\(([^)]+)\)/)?.[1];
-      if (!flat) return 0;
-      const v = flat.split(',').map((n) => Number(n.trim()));
-      return v.length >= 2 ? (Math.atan2(v[1], v[0]) * 180) / Math.PI : 0;
-    };
-    const endRot = readRotation(targetEl);
+      // Land perfectly aligned with the hand card's fan rotation
+      const readRotation = (el: HTMLElement): number => {
+        const m = getComputedStyle(el).transform;
+        if (!m || m === 'none') return 0;
+        const flat = m.match(/matrix\(([^)]+)\)/)?.[1] ?? m.match(/matrix3d\(([^)]+)\)/)?.[1];
+        if (!flat) return 0;
+        const v = flat.split(',').map((n) => Number(n.trim()));
+        return v.length >= 2 ? (Math.atan2(v[1], v[0]) * 180) / Math.PI : 0;
+      };
+      const endRot = readRotation(targetEl);
 
-    const steps = 44;
-    const frames: Keyframe[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      // Ease the travel along the arc in/out while the height/banking follow raw t
-      const te = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      const mt = 1 - te;
-      const x = mt * mt * startX + 2 * mt * te * ctrlX + te * te * endX;
-      const y = mt * mt * startY + 2 * mt * te * ctrlY + te * te * endY;
-      const lift = Math.sin(t * Math.PI);
-      const z = lift * 120;
-      const rx = -lift * 14;
-      const ry = lift * 20;
-      const rotZ = -18 * (1 - te) + endRot * te;
-      let scale = 0.72 + 0.3 * t;
-      if (t > 0.82) scale += Math.sin(((t - 0.82) / 0.18) * Math.PI) * 0.05;
-      if (t >= 1) scale = 1;
-      const opacity =
-        Math.min(1, t * 12) * (t > 0.94 ? 1 - ((t - 0.94) / 0.06) * 0.15 : 1);
-      frames.push({
-        transform: `perspective(1050px) translate3d(${x}px, ${y}px, ${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${rotZ}deg) scale(${scale})`,
-        opacity,
-        offset: t,
-      });
-    }
+      const steps = 80;
+      const frames: Keyframe[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        // Ease the travel along the arc in/out while the height/banking follow raw t
+        const te = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const mt = 1 - te;
+        const x = mt * mt * startX + 2 * mt * te * ctrlX + te * te * endX;
+        const y = mt * mt * startY + 2 * mt * te * ctrlY + te * te * endY;
+        const lift = Math.sin(t * Math.PI);
+        const z = lift * 140;
+        const rx = -lift * 18;
+        const ry = lift * 24;
+        const rotZ = -24 * (1 - te) + endRot * te;
+        let scale = 0.65 + 0.35 * t;
+        if (t > 0.85) scale += Math.sin(((t - 0.85) / 0.15) * Math.PI) * 0.08;
+        if (t >= 1) scale = 1;
+        const opacity =
+          Math.min(1, t * 8) * (t > 0.95 ? 1 - ((t - 0.95) / 0.05) * 0.12 : 1);
+        frames.push({
+          transform: `perspective(1050px) translate3d(${x}px, ${y}px, ${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${rotZ}deg) scale(${scale})`,
+          opacity,
+          offset: t,
+        });
+      }
 
-    // Arcane curved trail + drifting motes on the Canvas VFX layer.
-    const drawBeam = getElementBeamColors(drawFlight.card.element);
-    vfxRef.current?.spawnDrawTrail(
-      startX + ownRect.width / 2,
-      startY + ownRect.height / 2,
-      endX + ownRect.width / 2,
-      endY + ownRect.height / 2,
-      drawBeam.color,
-      drawBeam.secondary
-    );
-
-    soundEngine.playCardDraw();
-    const anim = el.animate(frames, {
-      duration: 1500,
-      easing: 'linear',
-      fill: 'forwards',
-    });
-    const landIdx = grid.playerHand.length - 1;
-    anim.onfinish = () => {
-      soundEngine.playCardDrawSettle();
-      vfxRef.current?.spawnShockwave(
+      // Arcane curved trail + drifting motes on the Canvas VFX layer.
+      const drawBeam = getElementBeamColors(drawFlight.card.element);
+      vfxRef.current?.spawnDrawTrail(
+        startX + ownRect.width / 2,
+        startY + ownRect.height / 2,
         endX + ownRect.width / 2,
         endY + ownRect.height / 2,
-        drawBeam.color
+        drawBeam.color,
+        drawBeam.secondary
       );
-      setDrawFlight(null);
-      setLandedHandIdx(landIdx);
+
+      soundEngine.playCardDraw();
+      const anim = el.animate(frames, {
+        duration: 2800,
+        easing: 'linear',
+        fill: 'forwards',
+      });
+      const landIdx = grid.playerHand.length - 1;
+      anim.onfinish = () => {
+        soundEngine.playCardDrawSettle();
+        vfxRef.current?.spawnShockwave(
+          endX + ownRect.width / 2,
+          endY + ownRect.height / 2,
+          drawBeam.color
+        );
+        setDrawFlight(null);
+        setLandedHandIdx(landIdx);
+      };
+      return () => {
+        anim.cancel();
+      };
     };
-    return () => {
-      anim.cancel();
-    };
-  }, [drawFlight, grid.playerHand.length]);
+
+    // Delay animation to ensure DOM is ready
+    const raf1 = requestAnimationFrame(() => {
+      const raf2 = requestAnimationFrame(runAnimation);
+      timeoutsRef.current.push(raf2 as unknown as number);
+    });
+    timeoutsRef.current.push(raf1 as unknown as number);
+  }, [drawFlight]);
 
   useEffect(() => {
     if (landedHandIdx === null) return;
@@ -434,8 +460,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       rect: { left: r.left, top: r.top, width: r.width, height: r.height },
     };
 
-    // Hand previews after 1s, field previews after 2s (as requested).
-    const delay = target.source === 'hand' ? 1000 : 2000;
+    // Appear delay comes from Options, detected by card source (hand vs field).
+    const delay =
+      target.source === 'hand' ? settings.handPreviewAppearMs : settings.fieldPreviewAppearMs;
     hoverOpenTimerRef.current = window.setTimeout(() => {
       setHoverPreview(nextTarget);
       setHoverPreviewVisible(false);
@@ -455,17 +482,26 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (hoverCloseTimerRef.current !== null) {
       clearTimeout(hoverCloseTimerRef.current);
     }
-    // Keep the preview mounted while it fades out, then unmount.
-    setHoverPreviewVisible(false);
+    // Disappear delay (Options, by source) keeps the preview up briefly after the
+    // pointer leaves, then it fades out over the fade-out duration and unmounts.
+    const isHandPreview = hoverPreview?.source === 'hand';
     const fadeOutMs = !hoverPreview
       ? 0
-      : hoverPreview.source === 'hand'
+      : isHandPreview
       ? settings.handPreviewFadeOutMs
       : settings.fieldPreviewFadeOutMs;
+    const disappearMs = !hoverPreview
+      ? 0
+      : isHandPreview
+      ? settings.handPreviewDisappearMs
+      : settings.fieldPreviewDisappearMs;
     hoverCloseTimerRef.current = window.setTimeout(() => {
-      setHoverPreview(null);
-      hoverCloseTimerRef.current = null;
-    }, fadeOutMs);
+      setHoverPreviewVisible(false);
+      hoverCloseTimerRef.current = window.setTimeout(() => {
+        setHoverPreview(null);
+        hoverCloseTimerRef.current = null;
+      }, fadeOutMs);
+    }, disappearMs);
   };
 
   const closeHoverImmediately = () => {
@@ -799,6 +835,113 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     soundEngine.playCardOverlay();
     setInspectedCardPreview(params);
   };
+
+  const beginHandDrag = (
+    e: React.MouseEvent<HTMLDivElement>,
+    index: number,
+    card: CardData
+  ) => {
+    if (e.button !== 0) return;
+    if (phase !== 'player' || isPaused || resultSnapshot) return;
+    if (grid.summonsRemaining <= 0) return;
+
+    handDragCleanupRef.current?.();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let started = false;
+    let lastX = startX;
+    let lastY = startY;
+    let lastTime = performance.now();
+
+    const findSlot = (clientX: number, clientY: number): number | null => {
+      const under = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+      const slotEl = under?.closest('[data-player-slot]') as HTMLElement | null;
+      const raw = slotEl?.getAttribute('data-player-slot');
+      if (raw === null || raw === undefined) return null;
+      const slot = Number(raw);
+      return Number.isFinite(slot) ? slot : null;
+    };
+
+    const onMove = (ev: MouseEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!started) {
+        if (dx * dx + dy * dy < 36) return; // small dead zone keeps plain clicks working
+        started = true;
+        closeHoverImmediately();
+        setHoveredHandIdx(null);
+        setSelectedHandIdx(null);
+        setSelectedAttackerSlot(null);
+        setDragSource({ type: 'hand', index });
+        document.body.classList.add('abyssal-card-grabbing');
+        soundEngine.playClick();
+      }
+
+      const now = performance.now();
+      const dt = Math.max(1, now - lastTime);
+      const vx = (ev.clientX - lastX) / dt;
+      const vy = (ev.clientY - lastY) / dt;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      lastTime = now;
+
+      const hoverSlot = findSlot(ev.clientX, ev.clientY);
+      setHandDrag({
+        index,
+        card,
+        x: ev.clientX,
+        y: ev.clientY,
+        tiltX: Math.max(-18, Math.min(18, -vy * 9)),
+        tiltY: Math.max(-24, Math.min(24, vx * 10)),
+        hoverSlot: hoverSlot !== null && grid.playerBoard[hoverSlot] === null ? hoverSlot : null,
+      });
+    };
+
+    const finish = (ev: MouseEvent) => {
+      handDragCleanupRef.current?.();
+      handDragCleanupRef.current = null;
+      document.body.classList.remove('abyssal-card-grabbing');
+      if (!started) return;
+
+      suppressHandClickRef.current = true;
+      window.setTimeout(() => {
+        suppressHandClickRef.current = false;
+      }, 120);
+      // Swallow the synthetic click that follows a drop so it cannot also select a unit.
+      const blockClick = (clickEv: MouseEvent) => {
+        clickEv.preventDefault();
+        clickEv.stopPropagation();
+        window.removeEventListener('click', blockClick, true);
+      };
+      window.addEventListener('click', blockClick, true);
+      window.setTimeout(() => window.removeEventListener('click', blockClick, true), 250);
+      const slot = findSlot(ev.clientX, ev.clientY);
+      setHandDrag(null);
+      setDragSource(null);
+      if (slot !== null && grid.playerBoard[slot] === null) {
+        executeSummon(index, slot);
+      } else if (slot !== null) {
+        setCombatLog(`Slot ${slot + 1} is occupied — choose an open Slot (1–9).`);
+      } else {
+        setCombatLog(`Drag ${card.name} onto an open Slot (1–9) to summon.`);
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', finish);
+    };
+    handDragCleanupRef.current = cleanup;
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', finish);
+  };
+
+  useEffect(() => {
+    return () => {
+      handDragCleanupRef.current?.();
+      document.body.classList.remove('abyssal-card-grabbing');
+    };
+  }, []);
 
   const handleEndTurn = () => {
     if (phase !== 'player' || isPaused || resultSnapshot) return;
@@ -1206,6 +1349,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   cachedArtMap={cachedArtMap}
                   variant={idx === 4 ? 'hero' : 'board'}
                   ownerSide="player"
+                  dataSlot={idx}
                   currentHealth={unit.currentHealth}
                   maxHealth={unit.maxHealth}
                   attackOverride={unit.attack}
@@ -1295,9 +1439,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               ) : (
                 <div
                   key={`p-empty-${idx}`}
+                  data-player-slot={idx}
                   ref={(el) => {
                     playerSlotRefs.current[idx] = el;
                   }}
+                  className={
+                    handDrag?.hoverSlot === idx
+                      ? 'rounded-[10px] ring-2 ring-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.85)]'
+                      : undefined
+                  }
                 >
                   <EmptyBoardSlot
                     slotNumber={idx + 1}
@@ -1398,6 +1548,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               <div
                 key={hKey}
                 data-hand-idx={idx}
+                onMouseDown={(e) => beginHandDrag(e, idx, card)}
+                onDragStartCapture={(e) => e.preventDefault()}
                 className={`shrink-0 ${
                   isHovered ? 'z-50 drop-shadow-[0_18px_26px_rgba(0,0,0,0.82)]' : 'hover:z-30'
                 } ${landedHandIdx === idx ? 'animate-draw-land' : ''}`}
@@ -1419,7 +1571,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   isDragOrigin={dragSource?.type === 'hand' && dragSource.index === idx}
                   isDraggingActive={isDraggingActive}
                   effectOpen={Boolean(effectOpenKeys[hKey])}
-                  draggable={canDragCard}
+                  draggable={false}
                   onDragStart={(e) => {
                     closeHoverImmediately();
                     setHoveredHandIdx(null);
@@ -1452,8 +1604,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     closeHoverImmediately();
                   }}
                   onToggleEffect={() => toggleEffectKey(hKey)}
-                  onClick={() => handleHandCardClick(idx)}
-                  onDoubleClick={() => handleHandCardDoubleClick(idx)}
+                  onClick={() => {
+                    if (suppressHandClickRef.current) return;
+                    handleHandCardClick(idx);
+                  }}
+                  onDoubleClick={() => {
+                    if (suppressHandClickRef.current) return;
+                    handleHandCardDoubleClick(idx);
+                  }}
                   onHoverStart={(el) => {
                     setHoveredHandIdx(idx);
                     openHoverPreview(
@@ -1505,6 +1663,32 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           />
         </div>
       </footer>
+
+      {/* FLOATING 3D HAND CARD — centered under the hidden cursor while dragging */}
+      {handDrag && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed z-[70] [transform-style:preserve-3d]"
+          style={{
+            left: `${handDrag.x}px`,
+            top: `${handDrag.y}px`,
+            transform: `translate(-50%, -50%) perspective(1100px) rotateX(${
+              handDrag.tiltX + 8
+            }deg) rotateY(${handDrag.tiltY}deg) translateZ(80px) scale(1.2)`,
+            transition: 'transform 70ms ease-out',
+            filter:
+              'drop-shadow(0 30px 28px rgba(0,0,0,0.82)) drop-shadow(0 0 22px rgba(253,224,71,0.4))',
+            willChange: 'transform',
+          }}
+        >
+          <BattleCardTile
+            card={handDrag.card}
+            cachedArtMap={cachedArtMap}
+            variant="hand"
+            isPlayable
+          />
+        </div>
+      )}
 
       {/* IN-PLACE 3D ZOOMED HOVER CARD PREVIEW (1s hand / 2s field dwell, fade in/out) */}
       {hoverPreview && zoomPos && phase === 'player' && !isPaused && !resultSnapshot && (

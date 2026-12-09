@@ -60,6 +60,8 @@ interface BattleCardTileProps {
   /** Color of the target diamonds when isValidTarget (red/green/blue/purple). */
   targetColor?: 'red' | 'green' | 'blue' | 'purple';
   isSpent?: boolean;
+  /** Player board slot index, used as a hit target for custom hand dragging. */
+  dataSlot?: number;
   /** Hand cards gently enlarge by 30% on hover instead of opening the big preview. */
   enlargeOnHover?: boolean;
   isDragOrigin?: boolean;
@@ -96,6 +98,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   isValidTarget = false,
   targetColor = 'red',
   isSpent = false,
+  dataSlot,
   enlargeOnHover = false,
   isDragOrigin = false,
   canAcceptDrop = false,
@@ -338,6 +341,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           localRef.current = el;
           tileRef?.(el);
         }}
+        data-player-slot={dataSlot}
         onClick={triggerCardClick}
         draggable={draggable}
         onDragStart={handleCardDragStart}
@@ -573,6 +577,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         localRef.current = el;
         tileRef?.(el);
       }}
+      data-player-slot={dataSlot}
       onClick={triggerCardClick}
       draggable={draggable}
       onDragStart={handleCardDragStart}
