@@ -127,7 +127,9 @@ export type AppScreen =
   | 'title'
   | 'battle'
   | 'battle-grid'
+  | 'deck-edit-select'
   | 'deck-edit'
+  | 'battle-deck-edit'
   | 'create-card'
   | 'libraries';
 
@@ -137,6 +139,14 @@ export interface GameSettings {
   adminActivated: boolean;
   /** How hovering a hand card behaves: show the big card preview or enlarge the card by 30%. */
   handPreviewMode: 'preview' | 'enlarge';
+  /** Fade-in duration (ms) for the hand card preview. */
+  handPreviewFadeInMs: number;
+  /** Fade-out duration (ms) for the hand card preview. */
+  handPreviewFadeOutMs: number;
+  /** Fade-in duration (ms) for the field card preview. */
+  fieldPreviewFadeInMs: number;
+  /** Fade-out duration (ms) for the field card preview. */
+  fieldPreviewFadeOutMs: number;
 }
 
 export interface BattleStatsSnapshot {
@@ -165,5 +175,19 @@ export interface BattleGridSnapshot {
   unitsSummoned: number;
   enemiesDefeated: number;
   victory: boolean;
+}
+
+/** A saved tactical-battle army deck built in the Battle Deck Builder. */
+export interface BattleDeckEntry {
+  name: string;
+  /** Card id placed in the center commander slot (Slot 5) at battle start. */
+  leadHeroId: string;
+  /** Expanded decklist — one entry per copy (duplicates allowed), Lead Hero excluded at battle start. */
+  cardIds: string[];
+}
+
+export interface BattleDecksState {
+  decks: BattleDeckEntry[];
+  equippedIndex: number;
 }
 

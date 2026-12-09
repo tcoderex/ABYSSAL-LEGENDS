@@ -78,15 +78,28 @@ export function createBoardUnit(card: CardData, uid: string, isCommander = false
   };
 }
 
+export interface BattleDeckInput {
+  leadHeroId?: string | null;
+  /** Expanded decklist (duplicates allowed) from the Battle Deck Builder. */
+  cardIds?: string[];
+}
+
 export function createInitialBattleGridState(
   allCards: CardData[],
-  chosenHeroIds: string[]
+  chosenHeroIds: string[],
+  battleDeck?: BattleDeckInput | null
 ): BattleGridState {
   const fallbackCard = allCards[0];
   const heroCards = chosenHeroIds
     .map((id) => allCards.find((c) => c.id === id))
     .filter((c): c is CardData => Boolean(c));
-  const primaryHero = heroCards[0] || fallbackCard;
+
+  // An equipped Battle Deck Builder deck overrides the commander + reserve pool:
+  // its Lead Hero takes Slot 5 and its card list (copies included) forms the draw pool.
+  const battleLeadCard = battleDeck?.leadHeroId
+    ? allCards.find((c) => c.id === battleDeck.leadHeroId)
+    : undefined;
+  const primaryHero = battleLeadCard || heroCards[0] || fallbackCard;
 
   const enemyCommander =
     allCards.find((c) => c.id === 'card-abyssal-titan' && c.id !== primaryHero.id) ||
@@ -100,16 +113,32 @@ export function createInitialBattleGridState(
   playerBoard[CENTER_SLOT_INDEX] = createBoardUnit(primaryHero, 'p-cmd-0', true);
   enemyBoard[CENTER_SLOT_INDEX] = createBoardUnit(enemyCommander, 'e-cmd-0', true);
 
-  // Build Player 25-card reserve deck -> draw 5 into hand -> 20 left in DECK
-  const reserveIds = heroCards.slice(1).map((c) => c.id);
+  // Build Player reserve deck -> draw 5 into hand -> rest stays in DECK.
+  // Default pool is 25 cards (20 left); an equipped Battle Deck uses its own size.
   const otherPlayerPool = allCards.filter((c) => c.id !== primaryHero.id);
-  const fullPlayerPool = buildDeckPool(
-    otherPlayerPool.length > 0 ? otherPlayerPool : allCards,
-    25,
-    reserveIds
-  );
+  const battlePoolSource = otherPlayerPool.length > 0 ? otherPlayerPool : allCards;
+
+  const battleDeckCards = (battleDeck?.cardIds ?? [])
+    .map((id) => battlePoolSource.find((c) => c.id === id))
+    .filter((c): c is CardData => Boolean(c))
+    .map((c) => ({ ...c, sockets: [...c.sockets] }));
+
+  let fullPlayerPool: CardData[];
+  if (battleDeckCards.length >= 6) {
+    fullPlayerPool = battleDeckCards;
+    // Pad tiny decks up to a playable 25-card pool by cycling the card collection
+    let padCursor = 0;
+    while (fullPlayerPool.length < 25 && battlePoolSource.length > 0) {
+      const src = battlePoolSource[padCursor % battlePoolSource.length];
+      fullPlayerPool.push({ ...src, sockets: [...src.sockets] });
+      padCursor++;
+    }
+  } else {
+    const reserveIds = heroCards.slice(1).map((c) => c.id);
+    fullPlayerPool = buildDeckPool(battlePoolSource, 25, reserveIds);
+  }
   const playerHand = fullPlayerPool.slice(0, 5);
-  const playerDeck = fullPlayerPool.slice(5); // 20 cards
+  const playerDeck = fullPlayerPool.slice(5);
 
   // Build Enemy 29-card reserve deck -> draw 5 into hand -> 24 left in DECK
   const otherEnemyPool = allCards.filter((c) => c.id !== enemyCommander.id);

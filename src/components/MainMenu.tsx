@@ -94,7 +94,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             }}
             className="btn-bronze-orange w-full sm:w-auto sm:min-w-[225px] px-7 sm:px-8 py-3.5 sm:py-4 rounded-lg font-display text-base sm:text-lg font-bold tracking-wide text-[#fff7e8] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
           >
-            Deck Edit ({chosenHeroCount}/3)
+            Deck Edit
           </button>
         </div>
 

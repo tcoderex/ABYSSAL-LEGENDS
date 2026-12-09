@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Heart, Sword } from 'lucide-react';
 import type { CardData, ElementType, RarityTier } from '../types/game';
 import { FantasyArt } from './FantasyArt';
@@ -62,6 +62,10 @@ interface BattleCardTileProps {
   isSpent?: boolean;
   /** Hand cards gently enlarge by 30% on hover instead of opening the big preview. */
   enlargeOnHover?: boolean;
+  /** Fade-in duration (ms) for the in-place hover preview. */
+  previewFadeInMs?: number;
+  /** Fade-out duration (ms) for the in-place hover preview. */
+  previewFadeOutMs?: number;
   isDragOrigin?: boolean;
   canAcceptDrop?: boolean;
   isDraggingActive?: boolean;
@@ -97,6 +101,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   targetColor = 'red',
   isSpent = false,
   enlargeOnHover = false,
+  previewFadeInMs = 200,
+  previewFadeOutMs = 300,
   isDragOrigin = false,
   canAcceptDrop = false,
   isDraggingActive = false,
@@ -120,6 +126,58 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
   const [dragOverSelf, setDragOverSelf] = useState(false);
   const [hovered, setHovered] = useState(false);
+  // Opacity of the in-place hover preview, tuned from the admin Options panel.
+  const [previewOpacity, setPreviewOpacity] = useState(1);
+  const [previewOpacityMs, setPreviewOpacityMs] = useState(0);
+  const previewFadeTimerRef = useRef<number | null>(null);
+  const previewFadeRafRef = useRef<number | null>(null);
+
+  const clearPreviewFadeTimers = () => {
+    if (previewFadeTimerRef.current !== null) {
+      window.clearTimeout(previewFadeTimerRef.current);
+      previewFadeTimerRef.current = null;
+    }
+    if (previewFadeRafRef.current !== null) {
+      window.cancelAnimationFrame(previewFadeRafRef.current);
+      previewFadeRafRef.current = null;
+    }
+  };
+
+  useEffect(() => clearPreviewFadeTimers, []);
+
+  const beginPreviewFadeIn = () => {
+    clearPreviewFadeTimers();
+    // Start dim, then ease up to full brightness over the configured duration.
+    setPreviewOpacityMs(0);
+    setPreviewOpacity(0.35);
+    previewFadeRafRef.current = window.requestAnimationFrame(() => {
+      previewFadeRafRef.current = window.requestAnimationFrame(() => {
+        setPreviewOpacityMs(Math.max(0, previewFadeInMs));
+        setPreviewOpacity(1);
+        previewFadeRafRef.current = null;
+      });
+    });
+  };
+
+  const beginPreviewFadeOut = () => {
+    clearPreviewFadeTimers();
+    const outMs = Math.max(0, previewFadeOutMs);
+    setPreviewOpacityMs(outMs);
+    setPreviewOpacity(0.35);
+    previewFadeTimerRef.current = window.setTimeout(() => {
+      // Restore the resting card once the preview has faded away.
+      setPreviewOpacityMs(160);
+      setPreviewOpacity(1);
+      previewFadeTimerRef.current = window.setTimeout(() => {
+        setPreviewOpacityMs(0);
+        previewFadeTimerRef.current = null;
+      }, 160);
+    }, outMs);
+  };
+  // Hearthstone-style held-card rotation, accumulated from pointer velocity while grabbed.
+  const [grab, setGrab] = useState<{ rx: number; ry: number } | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lastMouseRef = useRef<{ x: number; y: number } | null>(null);
 
   const rStyle = RARITY_FRAME[card.rarity];
   const elemGlow = ELEMENT_AURA[card.element] || rStyle.glow;
@@ -167,6 +225,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       ? 'animate-lunge-down'
       : '';
 
+  // Only cards that can actually be played/moved right now may be grabbed & rotated.
+  const canGrab = draggable && (variant !== 'hand' || isPlayable);
+  const hideCursorWhileGrabbing = () => document.body.classList.add('abyssal-card-grabbing');
+  const showCursorAgain = () => document.body.classList.remove('abyssal-card-grabbing');
+
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
@@ -179,10 +242,31 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       sy: py * 100,
       active: true,
     });
+
+    // Hearthstone-style hold: the card stays centered exactly under the cursor and
+    // rotates continuously with pointer velocity (pull right yaws it, vertical rolls it).
+    if (pointerStartRef.current && e.buttons === 1 && canGrab) {
+      const last = lastMouseRef.current ?? { x: e.clientX, y: e.clientY };
+      const vx = e.clientX - last.x;
+      const vy = e.clientY - last.y;
+      lastMouseRef.current = { x: e.clientX, y: e.clientY };
+      setGrab((prev) => {
+        const base = prev ?? { rx: 0, ry: 0 };
+        const rx = Math.max(-26, Math.min(26, base.rx - vy * 0.3));
+        const ry = Math.max(-34, Math.min(34, base.ry + vx * 0.34));
+        return Math.abs(rx - base.rx) < 0.01 && Math.abs(ry - base.ry) < 0.01
+          ? prev
+          : { rx, ry };
+      });
+    }
   };
 
   const resetTilt = () => {
     setTilt({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
+    setGrab(null);
+    pointerStartRef.current = null;
+    lastMouseRef.current = null;
+    showCursorAgain();
   };
 
   const tiltScale = dragOverSelf
@@ -200,25 +284,66 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const enlargeActive = enlargeOnHover && variant === 'hand' && hovered;
   // Any card on the field lifts and zooms in place on hover.
   const fieldHoverZoom = hovered && isOnField && !dragOverSelf && !isDragOrigin;
+  // Field cards enlarge by exactly 50% on hover in battle mode.
   const effectiveScale = fieldHoverZoom
-    ? isHero
-      ? 1.34
-      : 1.42
+    ? 1.5
     : enlargeActive
     ? Math.max(tiltScale, 1.3)
     : tiltScale;
-  const card3DTransform =
-    tilt.active || enlargeActive || fieldHoverZoom
-      ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translate3d(0, ${
-          fieldHoverZoom ? -14 : 0
-        }px, ${fieldHoverZoom ? 46 : 16}px) scale(${effectiveScale})`
-      : 'perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
-
-  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const grabLift = grab !== null && canGrab && !isDragOrigin;
+  const clampTilt = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+  const card3DTransform = isDragOrigin
+    ? 'perspective(920px) rotateX(12deg) rotateY(-9deg) translate3d(0, -4px, -8px) scale(0.94)'
+    : grabLift && grab
+    ? `perspective(920px) rotateX(${clampTilt(tilt.rx * 0.4 + grab.rx, -30, 30)}deg) rotateY(${clampTilt(
+        tilt.ry * 0.4 + grab.ry,
+        -38,
+        38
+      )}deg) translateZ(54px) scale(1.14)`
+    : tilt.active || enlargeActive || fieldHoverZoom
+    ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translate3d(0, ${
+        fieldHoverZoom ? -14 : 0
+      }px, ${fieldHoverZoom ? 46 : 16}px) scale(${effectiveScale})`
+    : 'perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
 
   const handlePointerDown = (e: React.MouseEvent) => {
     pointerStartRef.current = { x: e.clientX, y: e.clientY };
+    lastMouseRef.current = { x: e.clientX, y: e.clientY };
+    if (canGrab) {
+      setGrab({ rx: 0, ry: 0 });
+      hideCursorWhileGrabbing();
+    }
     onMouseDown?.();
+  };
+
+  const handlePointerUp = () => {
+    pointerStartRef.current = null;
+    lastMouseRef.current = null;
+    setGrab(null);
+    showCursorAgain();
+  };
+
+  // Drag like picking up a physical 3D card: clone the tile, tilt it toward the pull
+  // direction, lift it toward the viewer and give it a deep contact shadow as the ghost.
+  const handleCardDragStart = (e: React.DragEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    const rx = clampTilt(tilt.rx * 0.4 + (grab?.rx ?? 0), -28, 28);
+    const ry = clampTilt(tilt.ry * 0.4 + (grab?.ry ?? 0), -36, 36);
+    hideCursorWhileGrabbing();
+    try {
+      const clone = el.cloneNode(true) as HTMLElement;
+      clone.style.cssText = `position:fixed;left:-9999px;top:0;width:${rect.width}px;height:${rect.height}px;margin:0;pointer-events:none;z-index:9999;transform:perspective(950px) rotateX(${rx}deg) rotateY(${ry}deg) translateZ(34px) scale(1.07);filter:drop-shadow(0 28px 30px rgba(0,0,0,0.78)) drop-shadow(0 0 18px rgba(253,224,71,0.35));opacity:0.97;`;
+      document.body.appendChild(clone);
+      e.dataTransfer.setDragImage(clone, rect.width / 2, rect.height / 2);
+      window.setTimeout(() => clone.remove(), 0);
+    } catch {
+      // Fall back to the browser's default drag snapshot
+    }
+    setGrab(null);
+    pointerStartRef.current = null;
+    lastMouseRef.current = null;
+    onDragStart?.(e);
   };
 
   const triggerCardClick = (e?: React.MouseEvent) => {
@@ -269,12 +394,13 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         }}
         onClick={triggerCardClick}
         draggable={draggable}
-        onDragStart={(e) => {
-          resetTilt();
-          onDragStart?.(e);
-        }}
+        onDragStart={handleCardDragStart}
         onDragEnd={() => {
           setDragOverSelf(false);
+          setGrab(null);
+          pointerStartRef.current = null;
+          lastMouseRef.current = null;
+          showCursorAgain();
           onDragEnd?.();
         }}
         {...dropHandlers}
@@ -283,14 +409,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           e.preventDefault();
           onContextMenu(e);
         }}
-        onMouseDown={handlePointerDown}
+        onMouseDown={handlePointerDown} onMouseUp={handlePointerUp}
         onMouseMove={handleMouseMove}
         onMouseEnter={() => {
           setHovered(true);
+          beginPreviewFadeIn();
           if (localRef.current) onHoverStart?.(localRef.current);
         }}
         onMouseLeave={() => {
           setHovered(false);
+          beginPreviewFadeOut();
           resetTilt();
           onHoverEnd?.();
         }}
@@ -319,6 +447,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           className="relative w-full h-full rounded-t-[24px] sm:rounded-t-[26px] rounded-b-[11px] p-[3px] transition-transform duration-150 ease-out"
           style={{
             transform: card3DTransform,
+            opacity: previewOpacity,
+            transition: `transform 150ms ease-out, opacity ${previewOpacityMs}ms ease`,
             background: 'linear-gradient(165deg, #6b563c 0%, #241d17 50%, #443524 100%)',
             border: `2px solid ${borderCol}`,
             boxShadow: fieldHoverZoom
@@ -503,12 +633,13 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       }}
       onClick={triggerCardClick}
       draggable={draggable}
-      onDragStart={(e) => {
-        resetTilt();
-        onDragStart?.(e);
-      }}
+      onDragStart={handleCardDragStart}
       onDragEnd={() => {
         setDragOverSelf(false);
+        setGrab(null);
+        pointerStartRef.current = null;
+        lastMouseRef.current = null;
+        showCursorAgain();
         onDragEnd?.();
       }}
       {...dropHandlers}
@@ -517,14 +648,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         e.preventDefault();
         onContextMenu(e);
       }}
-      onMouseDown={handlePointerDown}
+      onMouseDown={handlePointerDown} onMouseUp={handlePointerUp}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => {
         setHovered(true);
+        beginPreviewFadeIn();
         if (localRef.current) onHoverStart?.(localRef.current);
       }}
       onMouseLeave={() => {
         setHovered(false);
+        beginPreviewFadeOut();
         resetTilt();
         onHoverEnd?.();
       }}
@@ -546,6 +679,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       }`}
       style={{
         transform: card3DTransform,
+        opacity: previewOpacity * (isDragOrigin ? 0.45 : isSpent && isHero ? 0.8 : 1),
+        transition: `transform 150ms ease-out, opacity ${previewOpacityMs}ms ease`,
         background: 'linear-gradient(165deg, #624e35 0%, #241d17 48%, #413322 100%)',
         border: `2px solid ${borderCol}`,
         boxShadow: fieldHoverZoom

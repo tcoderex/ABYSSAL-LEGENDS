@@ -3,6 +3,34 @@ import { Volume2, Settings, X, Layers, PlusSquare, Maximize2, Eye } from 'lucide
 import type { GameSettings } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
 
+const FadeSlider: React.FC<{
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}> = ({ label, value, onChange }) => (
+  <div>
+    <div className="flex items-center justify-between mb-1">
+      <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">{label}</span>
+      <span className="font-mono-nums text-[11px] font-bold text-amber-200">{value}ms</span>
+    </div>
+    <input
+      type="range"
+      min={0}
+      max={2000}
+      step={50}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      aria-label={label}
+      className="fantasy-slider w-full cursor-pointer"
+      style={{
+        background: `linear-gradient(90deg, #e59a34 ${(value / 2000) * 100}%, #14100d ${
+          (value / 2000) * 100
+        }%)`,
+      }}
+    />
+  </div>
+);
+
 interface OptionsModalProps {
   isOpen: boolean;
   settings: GameSettings;
@@ -237,6 +265,44 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   <Layers className="w-4 h-4 text-amber-300" />
                   CARDS LIBRARIES
                 </button>
+
+                {/* Admin-only preview fade tuning */}
+                <div className="pt-3 mt-1 border-t border-[#4b3a26] space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-[#e6b96d]" />
+                    <span className="font-display text-xs font-bold tracking-wider text-[#f3cf88]">
+                      CARD PREVIEW FADE
+                    </span>
+                  </div>
+                  <FadeSlider
+                    label="HAND FADE IN"
+                    value={settings.handPreviewFadeInMs}
+                    onChange={(value) =>
+                      onUpdateSettings({ ...settings, handPreviewFadeInMs: value })
+                    }
+                  />
+                  <FadeSlider
+                    label="HAND FADE OUT"
+                    value={settings.handPreviewFadeOutMs}
+                    onChange={(value) =>
+                      onUpdateSettings({ ...settings, handPreviewFadeOutMs: value })
+                    }
+                  />
+                  <FadeSlider
+                    label="FIELD FADE IN"
+                    value={settings.fieldPreviewFadeInMs}
+                    onChange={(value) =>
+                      onUpdateSettings({ ...settings, fieldPreviewFadeInMs: value })
+                    }
+                  />
+                  <FadeSlider
+                    label="FIELD FADE OUT"
+                    value={settings.fieldPreviewFadeOutMs}
+                    onChange={(value) =>
+                      onUpdateSettings({ ...settings, fieldPreviewFadeOutMs: value })
+                    }
+                  />
+                </div>
               </div>
             )}
           </div>

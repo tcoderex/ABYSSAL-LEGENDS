@@ -1,6 +1,7 @@
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { DEFAULT_CHOSEN_HERO_IDS, SEED_CARDS } from '../data/seedCards';
 import type {
+  BattleDecksState,
   CardData,
   CombatantState,
   ElementType,
@@ -14,7 +15,13 @@ export const STORAGE_KEYS = {
   CARDS: 'abyssal_legends_cards_v1',
   DECK: 'abyssal_legends_deck_v1',
   SETTINGS: 'abyssal_legends_settings_v1',
+  BATTLE_DECKS: 'abyssal_legends_battle_decks_v1',
 };
+
+/** Battle Deck Builder limits (see BattleDeckBuilderView). */
+export const MAX_BATTLE_DECK_SIZE = 50;
+export const MIN_EQUIPPABLE_BATTLE_DECK = 10;
+export const MAX_BATTLE_DECK_COPIES = 4;
 
 export function clampNumber(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -516,6 +523,79 @@ export function savePersistedDeck(ids: string[]): void {
   }
 }
 
+function sanitizeBattleDecksState(raw: unknown, allCards: CardData[]): BattleDecksState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const parsed = raw as Partial<BattleDecksState>;
+  if (!Array.isArray(parsed.decks) || parsed.decks.length === 0) return null;
+
+  const validId = (id: unknown): id is string =>
+    typeof id === 'string' && allCards.some((c) => c.id === id);
+
+  const decks = parsed.decks.slice(0, 12).map((deck, idx) => {
+    const entry = (deck ?? {}) as Partial<BattleDecksState['decks'][number]>;
+    const leadHeroId = validId(entry.leadHeroId) ? entry.leadHeroId : allCards[0]?.id ?? '';
+    const cardIds = Array.isArray(entry.cardIds)
+      ? entry.cardIds.filter(validId).slice(0, MAX_BATTLE_DECK_SIZE)
+      : [];
+    const name =
+      typeof entry.name === 'string' && entry.name.trim()
+        ? entry.name.trim().toUpperCase().slice(0, 24)
+        : `DECK ${idx + 1}`;
+    return { name, leadHeroId, cardIds };
+  });
+
+  const equippedIndex =
+    typeof parsed.equippedIndex === 'number' &&
+    Number.isFinite(parsed.equippedIndex) &&
+    parsed.equippedIndex >= 0 &&
+    parsed.equippedIndex < decks.length
+      ? Math.floor(parsed.equippedIndex)
+      : 0;
+
+  return { decks, equippedIndex };
+}
+
+export function loadPersistedBattleDecks(
+  allCards: CardData[],
+  defaultLeadHeroId?: string
+): BattleDecksState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.BATTLE_DECKS);
+    if (raw) {
+      const sanitized = sanitizeBattleDecksState(JSON.parse(raw), allCards);
+      if (sanitized) return sanitized;
+    }
+  } catch {
+    // Fall through to the default deck below
+  }
+
+  const lead = allCards.find((c) => c.id === defaultLeadHeroId) ?? allCards[0];
+  const others = allCards.filter((c) => c.id !== lead?.id);
+  const cardIds: string[] = [];
+  if (others.length > 0 && lead) {
+    // Starter army: three copies of every non-lead card (e.g. 27 cards with the seed pool)
+    for (let round = 0; round < 3 && cardIds.length < MAX_BATTLE_DECK_SIZE; round++) {
+      for (const c of others) {
+        if (cardIds.length >= MAX_BATTLE_DECK_SIZE) break;
+        cardIds.push(c.id);
+      }
+    }
+  }
+
+  return {
+    decks: [{ name: 'ABYSSAL HORDE', leadHeroId: lead?.id ?? '', cardIds }],
+    equippedIndex: 0,
+  };
+}
+
+export function savePersistedBattleDecks(state: BattleDecksState): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.BATTLE_DECKS, JSON.stringify(state));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
 export function loadPersistedSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
@@ -525,6 +605,10 @@ export function loadPersistedSettings(): GameSettings {
         ambientEnabled: true,
         adminActivated: false,
         handPreviewMode: 'preview',
+        handPreviewFadeInMs: 400,
+        handPreviewFadeOutMs: 400,
+        fieldPreviewFadeInMs: 1000,
+        fieldPreviewFadeOutMs: 500,
       };
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
     return {
@@ -532,6 +616,10 @@ export function loadPersistedSettings(): GameSettings {
       ambientEnabled: parsed.ambientEnabled !== undefined ? Boolean(parsed.ambientEnabled) : true,
       adminActivated: Boolean(parsed.adminActivated),
       handPreviewMode: parsed.handPreviewMode === 'enlarge' ? 'enlarge' : 'preview',
+      handPreviewFadeInMs: clampNumber(parsed.handPreviewFadeInMs ?? 400, 0, 2000),
+      handPreviewFadeOutMs: clampNumber(parsed.handPreviewFadeOutMs ?? 400, 0, 2000),
+      fieldPreviewFadeInMs: clampNumber(parsed.fieldPreviewFadeInMs ?? 1000, 0, 2000),
+      fieldPreviewFadeOutMs: clampNumber(parsed.fieldPreviewFadeOutMs ?? 500, 0, 2000),
     };
   } catch {
     return {
@@ -539,6 +627,10 @@ export function loadPersistedSettings(): GameSettings {
       ambientEnabled: true,
       adminActivated: false,
       handPreviewMode: 'preview',
+      handPreviewFadeInMs: 400,
+      handPreviewFadeOutMs: 400,
+      fieldPreviewFadeInMs: 1000,
+      fieldPreviewFadeOutMs: 500,
     };
   }
 }

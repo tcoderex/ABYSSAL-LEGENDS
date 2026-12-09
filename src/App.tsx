@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AppScreen, CardData, GameSettings, PlayMode } from './types/game';
+import type { AppScreen, BattleDecksState, CardData, GameSettings, PlayMode } from './types/game';
 import {
+  loadPersistedBattleDecks,
   loadPersistedCards,
   loadPersistedDeck,
   loadPersistedSettings,
+  savePersistedBattleDecks,
   savePersistedCards,
   savePersistedDeck,
   savePersistedSettings,
@@ -22,6 +24,8 @@ import { PlayModeModal } from './components/PlayModeModal';
 import { CardsLibraryView } from './components/CardsLibraryView';
 import { CreateCardView } from './components/CreateCardView';
 import { DeckEditView } from './components/DeckEditView';
+import { DeckEditSelectView } from './components/DeckEditSelectView';
+import { BattleDeckBuilderView } from './components/BattleDeckBuilderView';
 import { BattleArenaView } from './components/BattleArenaView';
 import { TacticalBattleView } from './components/TacticalBattleView';
 
@@ -31,6 +35,12 @@ export default function App() {
     loadPersistedDeck(loadPersistedCards())
   );
   const [settings, setSettings] = useState<GameSettings>(() => loadPersistedSettings());
+  const [battleDecks, setBattleDecks] = useState<BattleDecksState>(() =>
+    loadPersistedBattleDecks(
+      loadPersistedCards(),
+      loadPersistedDeck(loadPersistedCards())[0]
+    )
+  );
   const [cachedArtMap, setCachedArtMap] = useState<Record<string, string>>({});
   const [artCacheReady, setArtCacheReady] = useState(false);
 
@@ -131,6 +141,19 @@ export default function App() {
         savePersistedDeck(fallback);
         return fallback;
       });
+      setBattleDecks((prev) => {
+        const next: BattleDecksState = {
+          decks: prev.decks.map((deck) => ({
+            ...deck,
+            leadHeroId:
+              deck.leadHeroId === cardId ? updated[0]?.id ?? '' : deck.leadHeroId,
+            cardIds: deck.cardIds.filter((id) => id !== cardId),
+          })),
+          equippedIndex: Math.min(prev.equippedIndex, Math.max(0, prev.decks.length - 1)),
+        };
+        savePersistedBattleDecks(next);
+        return next;
+      });
       return updated;
     });
   };
@@ -139,6 +162,13 @@ export default function App() {
     setChosenHeroIds(ids);
     savePersistedDeck(ids);
   };
+
+  const handlePersistBattleDecks = (state: BattleDecksState) => {
+    setBattleDecks(state);
+    savePersistedBattleDecks(state);
+  };
+
+  const equippedBattleDeck = battleDecks.decks[battleDecks.equippedIndex];
 
   const handleToggleMute = () => {
     const nextVol = settings.soundVolume === 0 ? 70 : 0;
@@ -178,7 +208,7 @@ export default function App() {
             soundEngine.playModalOpen();
             setPlayModeOpen(true);
           }}
-          onDeckEdit={() => setScreen('deck-edit')}
+          onDeckEdit={() => setScreen('deck-edit-select')}
           onOpenOptions={() => {
             soundEngine.playModalOpen();
             setOptionsOpen(true);
@@ -209,17 +239,48 @@ export default function App() {
         />
       )}
 
+      {screen === 'deck-edit-select' && (
+        <DeckEditSelectView
+          cards={cards}
+          cachedArtMap={cachedArtMap}
+          chosenHeroCount={chosenHeroIds.length}
+          battleDeckSummary={
+            equippedBattleDeck
+              ? `${equippedBattleDeck.name} · ${equippedBattleDeck.cardIds.length} CARDS`
+              : undefined
+          }
+          menuBackgroundUrl={cachedArtMap['bg-menu']}
+          onBack={() => setScreen('title')}
+          onSelectDuel={() => setScreen('deck-edit')}
+          onSelectBattle={() => setScreen('battle-deck-edit')}
+        />
+      )}
+
       {screen === 'deck-edit' && (
         <DeckEditView
           cards={cards}
           chosenHeroIds={chosenHeroIds}
           cachedArtMap={cachedArtMap}
           onSaveDeck={handleSaveDeck}
-          onBack={() => setScreen('title')}
+          onBack={() => setScreen('deck-edit-select')}
           onStartBattle={(ids) => {
             handleSaveDeck(ids);
             soundEngine.playModalOpen();
             setPlayModeOpen(true);
+          }}
+        />
+      )}
+
+      {screen === 'battle-deck-edit' && (
+        <BattleDeckBuilderView
+          cards={cards}
+          cachedArtMap={cachedArtMap}
+          battleDecks={battleDecks}
+          onPersist={handlePersistBattleDecks}
+          onBack={() => setScreen('deck-edit-select')}
+          onEnterBattle={(state) => {
+            handlePersistBattleDecks(state);
+            setScreen('battle-grid');
           }}
         />
       )}
@@ -241,8 +302,15 @@ export default function App() {
 
       {screen === 'battle-grid' && (
         <TacticalBattleView
+          key={
+            equippedBattleDeck
+              ? `${equippedBattleDeck.leadHeroId}|${equippedBattleDeck.cardIds.join(',')}`
+              : 'default-battle-deck'
+          }
           allCards={cards}
           chosenHeroIds={chosenHeroIds}
+          battleDeckCardIds={equippedBattleDeck?.cardIds}
+          battleLeadHeroId={equippedBattleDeck?.leadHeroId}
           cachedArtMap={cachedArtMap}
           settings={settings}
           onExitToMenu={() => setScreen('title')}

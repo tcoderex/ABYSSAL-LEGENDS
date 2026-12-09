@@ -38,6 +38,9 @@ import { soundEngine } from '../audio/soundEngine';
 interface TacticalBattleViewProps {
   allCards: CardData[];
   chosenHeroIds: string[];
+  /** Equipped Battle Deck Builder deck (overrides the default reserve pool when present). */
+  battleDeckCardIds?: string[];
+  battleLeadHeroId?: string | null;
   cachedArtMap: Record<string, string>;
   settings: GameSettings;
   onExitToMenu: () => void;
@@ -92,25 +95,12 @@ function computeZoomPreviewPosition(target: HoverPreviewTarget) {
     return { left, top, zoomScale };
   }
 
-  // Field cards: follow the hovered card, sitting beside it (right first, then
-  // left) so the preview tracks the card and never covers it.
-  const gap = 14;
-  const rightLeft = target.rect.left + target.rect.width + gap;
-  const leftLeft = target.rect.left - cardW - gap;
-  let left: number;
-  if (rightLeft + cardW <= vw - pad) {
-    left = rightLeft;
-  } else if (leftLeft >= pad) {
-    left = leftLeft;
-  } else {
-    left = Math.max(pad, Math.min(vw - cardW - pad, rightLeft));
-  }
-
+  // Field cards: center the enlarged preview over the hovered card so it reads
+  // as an in-place zoom instead of a separate side panel.
+  const centerX = target.rect.left + target.rect.width * 0.5;
   const centerY = target.rect.top + target.rect.height * 0.5;
-  let top = Math.max(pad, Math.min(vh - cardH - pad, centerY - cardH * 0.5));
-  if (top + cardH > vh - pad) {
-    top = Math.max(pad, vh - cardH - pad);
-  }
+  const left = Math.max(pad, Math.min(vw - cardW - pad, centerX - cardW * 0.5));
+  const top = Math.max(pad, Math.min(vh - cardH - pad, centerY - cardH * 0.5));
 
   return { left, top, zoomScale };
 }
@@ -118,13 +108,18 @@ function computeZoomPreviewPosition(target: HoverPreviewTarget) {
 export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   allCards,
   chosenHeroIds,
+  battleDeckCardIds,
+  battleLeadHeroId,
   cachedArtMap,
   settings,
   onExitToMenu,
   onGameStateChange,
 }) => {
   const [grid, setGrid] = useState<BattleGridState>(() =>
-    createInitialBattleGridState(allCards, chosenHeroIds)
+    createInitialBattleGridState(allCards, chosenHeroIds, {
+      leadHeroId: battleLeadHeroId,
+      cardIds: battleDeckCardIds,
+    })
   );
   const [phase, setPhase] = useState<'player' | 'enemy'>('player');
   const [isPaused, setIsPaused] = useState(false);
@@ -279,18 +274,39 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const ctrlX = (startX + endX) / 2;
     const ctrlY = Math.min(startY, endY) - Math.max(90, Math.abs(endX - startX) * 0.22);
 
-    const steps = 26;
+    // Land perfectly aligned with the hand card's fan rotation
+    const readRotation = (el: HTMLElement): number => {
+      const m = getComputedStyle(el).transform;
+      if (!m || m === 'none') return 0;
+      const flat = m.match(/matrix\(([^)]+)\)/)?.[1] ?? m.match(/matrix3d\(([^)]+)\)/)?.[1];
+      if (!flat) return 0;
+      const v = flat.split(',').map((n) => Number(n.trim()));
+      return v.length >= 2 ? (Math.atan2(v[1], v[0]) * 180) / Math.PI : 0;
+    };
+    const endRot = readRotation(targetEl);
+
+    const steps = 44;
     const frames: Keyframe[] = [];
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      const mt = 1 - t;
-      const x = mt * mt * startX + 2 * mt * t * ctrlX + t * t * endX;
-      const y = mt * mt * startY + 2 * mt * t * ctrlY + t * t * endY;
-      const rot = -10 * mt + 3 * t;
-      const scale = 0.62 + 0.38 * Math.min(1, t * 1.5);
+      // Ease the travel along the arc in/out while the height/banking follow raw t
+      const te = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const mt = 1 - te;
+      const x = mt * mt * startX + 2 * mt * te * ctrlX + te * te * endX;
+      const y = mt * mt * startY + 2 * mt * te * ctrlY + te * te * endY;
+      const lift = Math.sin(t * Math.PI);
+      const z = lift * 120;
+      const rx = -lift * 14;
+      const ry = lift * 20;
+      const rotZ = -18 * (1 - te) + endRot * te;
+      let scale = 0.72 + 0.3 * t;
+      if (t > 0.82) scale += Math.sin(((t - 0.82) / 0.18) * Math.PI) * 0.05;
+      if (t >= 1) scale = 1;
+      const opacity =
+        Math.min(1, t * 12) * (t > 0.94 ? 1 - ((t - 0.94) / 0.06) * 0.15 : 1);
       frames.push({
-        transform: `translate3d(${x}px, ${y}px, 0) rotate(${rot}deg) scale(${scale})`,
-        opacity: t === 0 ? 0 : Math.min(1, t * 6),
+        transform: `perspective(1050px) translate3d(${x}px, ${y}px, ${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${rotZ}deg) scale(${scale})`,
+        opacity,
         offset: t,
       });
     }
@@ -308,13 +324,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
     soundEngine.playCardDraw();
     const anim = el.animate(frames, {
-      duration: 720,
+      duration: 1500,
       easing: 'linear',
       fill: 'forwards',
     });
     const landIdx = grid.playerHand.length - 1;
     anim.onfinish = () => {
       soundEngine.playCardDrawSettle();
+      vfxRef.current?.spawnShockwave(
+        endX + ownRect.width / 2,
+        endY + ownRect.height / 2,
+        drawBeam.color
+      );
       setDrawFlight(null);
       setLandedHandIdx(landIdx);
     };
@@ -401,7 +422,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     target: Omit<HoverPreviewTarget, 'rect'>,
     anchorEl: HTMLElement
   ) => {
-    // Cards now lift and zoom in place on hover; the separate popup is no longer used.
+    // Cards lift and zoom in place on hover; the separate popup stays disabled.
     const HOVER_PREVIEW_ENABLED = false;
     if (!HOVER_PREVIEW_ENABLED) return;
     if (phase !== 'player' || isPaused || resultSnapshot || inspectedCardPreview) return;
@@ -439,7 +460,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     }
     // Keep the preview mounted while it fades out, then unmount.
     setHoverPreviewVisible(false);
-    const fadeOutMs = hoverPreview?.source === 'hand' ? 400 : 500;
+    const fadeOutMs = !hoverPreview
+      ? 0
+      : hoverPreview.source === 'hand'
+      ? settings.handPreviewFadeOutMs
+      : settings.fieldPreviewFadeOutMs;
     hoverCloseTimerRef.current = window.setTimeout(() => {
       setHoverPreview(null);
       hoverCloseTimerRef.current = null;
@@ -506,7 +531,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     timeoutsRef.current.forEach((id) => clearTimeout(id));
     timeoutsRef.current = [];
     closeHoverImmediately();
-    setGrid(createInitialBattleGridState(allCards, chosenHeroIds));
+    setGrid(
+      createInitialBattleGridState(allCards, chosenHeroIds, {
+        leadHeroId: battleLeadHeroId,
+        cardIds: battleDeckCardIds,
+      })
+    );
     setPhase('player');
     setIsPaused(false);
     setResultSnapshot(null);
@@ -1048,6 +1078,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   cachedArtMap={cachedArtMap}
                   variant={idx === 4 ? 'hero' : 'board'}
                   ownerSide="enemy"
+                  previewFadeInMs={settings.fieldPreviewFadeInMs}
+                  previewFadeOutMs={settings.fieldPreviewFadeOutMs}
                   currentHealth={unit.currentHealth}
                   maxHealth={unit.maxHealth}
                   attackOverride={unit.attack}
@@ -1179,6 +1211,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   cachedArtMap={cachedArtMap}
                   variant={idx === 4 ? 'hero' : 'board'}
                   ownerSide="player"
+                  previewFadeInMs={settings.fieldPreviewFadeInMs}
+                  previewFadeOutMs={settings.fieldPreviewFadeOutMs}
                   currentHealth={unit.currentHealth}
                   maxHealth={unit.maxHealth}
                   attackOverride={unit.attack}
@@ -1387,6 +1421,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   card={card}
                   cachedArtMap={cachedArtMap}
                   variant="hand"
+                  previewFadeInMs={settings.handPreviewFadeInMs}
+                  previewFadeOutMs={settings.handPreviewFadeOutMs}
                   isPlayable={canDragCard}
                   isSelected={selectedHandIdx === idx}
                   isDragOrigin={dragSource?.type === 'hand' && dragSource.index === idx}
@@ -1490,7 +1526,16 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             }
             setHoverPreviewVisible(true);
           }}
-          onMouseLeave={closeHoverImmediately}
+          onMouseLeave={(e) => {
+            // Moving from the preview back onto the card itself should keep it open.
+            const r = hoverPreview.rect;
+            const insideCard =
+              e.clientX >= r.left &&
+              e.clientX <= r.left + r.width &&
+              e.clientY >= r.top &&
+              e.clientY <= r.top + r.height;
+            if (!insideCard) scheduleHoverClose();
+          }}
           onClick={handleZoomCardBodyClick}
           style={{
             left: `${zoomPos.left}px`,
@@ -1501,9 +1546,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             transition: `opacity ${
               hoverPreviewVisible
                 ? hoverPreview.source === 'hand'
-                  ? 400
-                  : 1000
-                : 500
+                  ? settings.handPreviewFadeInMs
+                  : settings.fieldPreviewFadeInMs
+                : hoverPreview.source === 'hand'
+                ? settings.handPreviewFadeOutMs
+                : settings.fieldPreviewFadeOutMs
             }ms ease`,
           }}
           className="fixed z-40 cursor-pointer drop-shadow-[0_18px_40px_rgba(0,0,0,0.95)]"
@@ -1524,15 +1571,47 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         </div>
       )}
 
-      {/* FLYING CARD DRAW OVERLAY (deck -> curved arc -> hand) */}
+      {/* FLYING CARD DRAW OVERLAY (deck -> 3D flip arc -> hand) */}
       {drawFlight && (
         <div
           ref={drawFlightRef}
-          className="pointer-events-none fixed left-0 top-0 z-[60] animate-draw-flash"
+          className="pointer-events-none fixed left-0 top-0 z-[60] animate-draw-flash [perspective:1050px]"
           style={{ opacity: 0, willChange: 'transform, opacity' }}
         >
-          <div className="animate-draw-flip [transform-style:preserve-3d]">
-            <BattleCardTile card={drawFlight.card} cachedArtMap={cachedArtMap} variant="hand" />
+          <div className="relative animate-draw-flip [transform-style:preserve-3d]">
+            {/* Front face (revealed mid-flight) */}
+            <div style={{ backfaceVisibility: 'hidden' }}>
+              <BattleCardTile card={drawFlight.card} cachedArtMap={cachedArtMap} variant="hand" />
+            </div>
+            {/* Back face (shown leaving the deck) */}
+            <div
+              className="absolute inset-0"
+              style={{ transform: 'rotateY(180deg)', backfaceVisibility: 'hidden' }}
+              aria-hidden="true"
+            >
+              <div
+                className="relative w-full h-full rounded-[10px] p-[3.5px] border-2 border-[#8b8f96] shadow-[inset_0_0_18px_rgba(0,0,0,0.65)]"
+                style={{ background: 'linear-gradient(165deg, #4a4d52 0%, #23272c 50%, #3d4045 100%)' }}
+              >
+                <div className="relative w-full h-full rounded-[7px] overflow-hidden bg-[#121014] border border-[#5b4831]">
+                  <img
+                    src={cachedArtMap['card-back'] || BUNDLED_ART_URLS.cardBack}
+                    alt=""
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(125deg, rgba(255,224,158,0.16) 0%, transparent 45%, rgba(0,0,0,0.4) 100%)',
+                    }}
+                  />
+                </div>
+                <div className="pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-slate-200/70 bg-[#8b8f96]" />
+                <div className="pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-slate-200/70 bg-[#8b8f96]" />
+              </div>
+            </div>
           </div>
         </div>
       )}
