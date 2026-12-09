@@ -312,32 +312,20 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           )}
 
           {/* Targeting diamond rivets — only shown for able/interacting targets */}
-          {(isValidTarget || isSelected || isDraggingActive || dragOverSelf || canAcceptDrop) && (
-            <>
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute -left-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
-                  isDraggingActive || dragOverSelf || canAcceptDrop
-                    ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
-                    : isValidTarget
-                    ? 'w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110'
-                    : 'w-2 h-2 opacity-90 bg-amber-400 border border-amber-200 shadow-[0_0_8px_#f59e0b] scale-100'
-                }`}
-              />
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute -right-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
-                  isDraggingActive || dragOverSelf || canAcceptDrop
-                    ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
-                    : isValidTarget
-                    ? 'w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110'
-                    : 'w-2 h-2 opacity-90 bg-amber-400 border border-amber-200 shadow-[0_0_8px_#f59e0b] scale-100'
-                }`}
-              />
-            </>
-          )}
+                {isValidTarget && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110 transition-all duration-200"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-[4px] top-[54%] -translate-y-1/2 rotate-45 z-20 w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110 transition-all duration-200"
+          />
+                </>
+      )}
 
-          <div className="relative w-full h-full rounded-t-[19px] sm:rounded-t-[21px] rounded-b-[8px] overflow-hidden bg-[#100e13] border border-[#6a5337] flex flex-col">
+      <div className="relative w-full h-full rounded-t-[19px] sm:rounded-t-[21px] rounded-b-[8px] overflow-hidden bg-[#100e13] border border-[#6a5337] flex flex-col">
             {/* Full-Arch Interactive Creature Portrait Button */}
             <button
               type="button"
@@ -549,27 +537,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       )}
 
       {/* Targeting diamond rivets — only shown for able/interacting targets */}
-      {(isValidTarget || isSelected || isDraggingActive || dragOverSelf || canAcceptDrop) && (
+      {isValidTarget && (
         <>
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
-              isDraggingActive || dragOverSelf || canAcceptDrop
-                ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
-                : isValidTarget
-                ? 'w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110'
-                : 'w-2 h-2 opacity-90 bg-amber-400 border border-amber-200 shadow-[0_0_8px_#f59e0b] scale-100'
-            }`}
+            className="pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110 transition-all duration-200"
           />
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 transition-all duration-200 ${
-              isDraggingActive || dragOverSelf || canAcceptDrop
-                ? 'w-2.5 h-2.5 opacity-100 bg-amber-400 border border-amber-100 shadow-[0_0_10px_#f59e0b] scale-110'
-                : isValidTarget
-                ? 'w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110'
-                : 'w-2 h-2 opacity-90 bg-amber-400 border border-amber-200 shadow-[0_0_8px_#f59e0b] scale-100'
-            }`}
+            className="pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 rotate-45 z-20 w-2.5 h-2.5 opacity-100 bg-rose-400 border border-rose-100 shadow-[0_0_10px_#f43f5e] scale-110 transition-all duration-200"
           />
         </>
       )}
