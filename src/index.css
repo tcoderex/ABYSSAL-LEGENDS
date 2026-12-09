@@ -1,0 +1,406 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #0b0d12;
+  color: #f3ead8;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Beveled bronze & carved dark wood fantasy panel styling */
+.fantasy-panel {
+  background: linear-gradient(180deg, #27211d 0%, #181412 100%);
+  border: 2px solid #8a6a3e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 158, 0.22),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.7),
+    0 18px 45px rgba(0, 0, 0, 0.85);
+}
+
+.fantasy-inset {
+  background: linear-gradient(180deg, #161311 0%, #1d1815 100%);
+  border: 1px solid #594429;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.75),
+    0 1px 0 rgba(255, 219, 150, 0.1);
+}
+
+.btn-bronze-orange {
+  background: linear-gradient(180deg, #c95d28 0%, #9a3f17 55%, #7f3110 100%);
+  border: 2px solid #d49d56;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 222, 173, 0.4),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.5),
+    0 6px 18px rgba(0, 0, 0, 0.65);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease, box-shadow 160ms ease;
+}
+
+.btn-bronze-orange:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 190, 0.55),
+    0 10px 24px rgba(201, 93, 40, 0.35);
+}
+
+.btn-bronze-orange:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-bronze-purple {
+  background: linear-gradient(180deg, #745399 0%, #573b78 55%, #422b5e 100%);
+  border: 2px solid #c99d5e;
+  box-shadow:
+    inset 0 1px 0 rgba(235, 210, 255, 0.32),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.55),
+    0 6px 18px rgba(0, 0, 0, 0.65);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease, box-shadow 160ms ease;
+}
+
+.btn-bronze-purple:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 220, 255, 0.48),
+    0 10px 24px rgba(116, 83, 153, 0.38);
+}
+
+.btn-bronze-purple:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-bronze-crimson {
+  background: linear-gradient(180deg, #98322e 0%, #74211e 55%, #5b1815 100%);
+  border: 2px solid #c89754;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 196, 178, 0.32),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.55),
+    0 6px 16px rgba(0, 0, 0, 0.6);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease;
+}
+
+.btn-bronze-crimson:hover:not(:disabled) {
+  filter: brightness(1.14);
+  transform: translateY(-1px);
+}
+
+.btn-bronze-gold {
+  background: linear-gradient(180deg, #7d5b2d 0%, #5b401d 55%, #442f14 100%);
+  border: 2px solid #d1a158;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 175, 0.35),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.55),
+    0 6px 16px rgba(0, 0, 0, 0.6);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease;
+}
+
+.btn-bronze-gold:hover:not(:disabled) {
+  filter: brightness(1.14);
+  transform: translateY(-1px);
+}
+
+.btn-bronze-stone {
+  background: linear-gradient(180deg, #4b4036 0%, #332b24 100%);
+  border: 1.5px solid #96774a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 185, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.5),
+    0 4px 12px rgba(0, 0, 0, 0.55);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease;
+}
+
+.btn-bronze-stone:hover:not(:disabled) {
+  filter: brightness(1.15);
+  transform: translateY(-1px);
+}
+
+/* Custom Range Slider */
+input[type="range"].fantasy-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid #6e5432;
+  background: #14100d;
+  outline: none;
+}
+
+input[type="range"].fantasy-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe6a8, #c78b36 65%, #734a16 100%);
+  border: 2px solid #f7d996;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  cursor: pointer;
+}
+
+input[type="range"].fantasy-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe6a8, #c78b36 65%, #734a16 100%);
+  border: 2px solid #f7d996;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  cursor: pointer;
+}
+
+/* Keyframes for card hitshake and floating particles */
+@keyframes cardHitShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-8px, 3px, 0) rotate(-1.5deg); }
+  45% { transform: translate3d(8px, -3px, 0) rotate(1.5deg); }
+  70% { transform: translate3d(-5px, 2px, 0) rotate(-0.8deg); }
+}
+
+.animate-card-hit {
+  animation: cardHitShake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes cardLungeRight {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  40% { transform: translate3d(26px, -8px, 0) scale(1.04) rotate(2deg); }
+}
+
+@keyframes cardLungeLeft {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  40% { transform: translate3d(-26px, -8px, 0) scale(1.04) rotate(-2deg); }
+}
+
+@keyframes cardLungeUp {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  40% { transform: translate3d(0, -18px, 0) scale(1.07); }
+}
+
+@keyframes cardLungeDown {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  40% { transform: translate3d(0, 18px, 0) scale(1.07); }
+}
+
+.animate-lunge-right {
+  animation: cardLungeRight 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-lunge-left {
+  animation: cardLungeLeft 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-lunge-up {
+  animation: cardLungeUp 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-lunge-down {
+  animation: cardLungeDown 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes dragonBreathe {
+  0%, 100% { transform: scale(1.0) translate3d(0, 0, 0); }
+  50% { transform: scale(1.045) translate3d(0, -6px, 0); }
+}
+
+.animate-dragon-breathe {
+  animation: dragonBreathe 9s ease-in-out infinite;
+}
+
+@keyframes arenaShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-7px, 4px, 0); }
+  40% { transform: translate3d(7px, -4px, 0); }
+  60% { transform: translate3d(-5px, -2px, 0); }
+  80% { transform: translate3d(5px, 2px, 0); }
+}
+
+.animate-arena-shake {
+  animation: arenaShake 340ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes cardSlam {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -42px, 0) scale(1.22);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0, 5px, 0) scale(0.96);
+  }
+  80% {
+    transform: translate3d(0, -2px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-card-slam {
+  animation: cardSlam 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes cardIdleBreathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.032);
+  }
+}
+
+.animate-card-breathe {
+  animation: cardIdleBreathe 5.2s ease-in-out infinite;
+}
+
+@keyframes cardHitFlash {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+.animate-hit-flash {
+  animation: cardHitFlash 340ms ease-out forwards;
+}
+
+@keyframes foilShimmer {
+  0%, 100% { opacity: 0.18; transform: translate3d(-40%, -40%, 0) rotate(22deg); }
+  50% { opacity: 0.42; transform: translate3d(40%, 40%, 0) rotate(22deg); }
+}
+
+.animate-foil-glint {
+  animation: foilShimmer 6.5s ease-in-out infinite;
+}
+
+@keyframes orbitSkullA {
+  0% { transform: translate(0px, -10px) scale(0.95); }
+  25% { transform: translate(118px, 38px) scale(1.08); }
+  50% { transform: translate(0px, 86px) scale(0.95); }
+  75% { transform: translate(-118px, 38px) scale(0.85); }
+  100% { transform: translate(0px, -10px) scale(0.95); }
+}
+
+@keyframes orbitSkullB {
+  0% { transform: translate(0px, 86px) scale(0.95); }
+  25% { transform: translate(-118px, 38px) scale(1.08); }
+  50% { transform: translate(0px, -10px) scale(0.95); }
+  75% { transform: translate(118px, 38px) scale(0.85); }
+  100% { transform: translate(0px, 86px) scale(0.95); }
+}
+
+.animate-orbit-skull-a {
+  animation: orbitSkullA 4.2s linear infinite;
+}
+
+.animate-orbit-skull-b {
+  animation: orbitSkullB 4.2s linear infinite;
+}
+
+@keyframes shieldDomePulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 0.96; }
+}
+
+.animate-shield-dome {
+  animation: shieldDomePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes emberRise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.7);
+  }
+  30% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-54px) scale(1.15);
+  }
+}
+
+.animate-ember-rise {
+  animation: emberRise 1.7s ease-out infinite;
+}
+
+@keyframes summonPuff {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) translateY(10px);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.1) translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-summon-puff {
+  animation: summonPuff 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-hit,
+  .animate-lunge-right,
+  .animate-lunge-left,
+  .animate-lunge-up,
+  .animate-lunge-down,
+  .animate-dragon-breathe,
+  .animate-arena-shake,
+  .animate-card-slam,
+  .animate-card-breathe,
+  .animate-foil-glint,
+  .animate-orbit-skull-a,
+  .animate-orbit-skull-b,
+  .animate-shield-dome,
+  .animate-ember-rise,
+  .animate-summon-puff {
+    animation: none !important;
+  }
+}
+
+/* Subtle custom dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #100e0d;
+}
+::-webkit-scrollbar-thumb {
+  background: #534029;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #7d603b;
+}

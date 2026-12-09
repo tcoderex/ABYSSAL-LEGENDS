@@ -1,0 +1,6 @@
+{
+  "name": "Abyssal Legends: Dark Fantasy Card Battler",
+  "description": "A dark fantasy 2D trading card and hero battler with customizable cards, 5-socket power-up abilities, and tactical arena combat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,167 @@
+export type ElementType =
+  | 'DARK'
+  | 'FIRE'
+  | 'LIGHT'
+  | 'POISON / DARK'
+  | 'LIGHTNING'
+  | 'FROST'
+  | 'EARTH';
+
+export type RarityTier = 'COMMON' | 'UNCOMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
+
+export type PowerSocketId =
+  | 'burn'
+  | 'armor'
+  | 'haste'
+  | 'drain'
+  | 'crit'
+  | 'poison'
+  | 'fury'
+  | 'curse'
+  | 'blood'
+  | 'thorns';
+
+export type ArtPresetKey =
+  | 'shadow-fiend'
+  | 'abyssal-titan'
+  | 'ember-drake'
+  | 'solar-valkyrie'
+  | 'venom-hydra'
+  | 'storm-archon'
+  | 'void-reaper'
+  | 'iron-colossus'
+  | 'frost-wraith'
+  | 'blood-knight';
+
+export type SkillVfxType =
+  | 'flame'
+  | 'shield'
+  | 'lightning'
+  | 'dark'
+  | 'void'
+  | 'slash'
+  | 'poison'
+  | 'skull'
+  | 'blood';
+
+export interface PowerSocketDef {
+  id: PowerSocketId;
+  name: string;
+  archetypeTag: string;
+  triggerTitle: string;
+  shortLabel: string;
+  formulaText: string;
+  effectText: string;
+  cooldownTurns: number;
+  powerValue: number;
+  baseDamage: number;
+  attackScaling?: number;
+  healAmount?: number;
+  armorGain?: number;
+  reflectRatio?: number;
+  statusApplied?: {
+    kind: 'burn' | 'curse' | 'poison' | 'armor' | 'haste';
+    label: string;
+    stacks: number;
+    turns?: number;
+  };
+  beamColor: string;
+  beamSecondary: string;
+  ringBg: string;
+  ringBorder: string;
+  vfxType: SkillVfxType;
+}
+
+export interface CardData {
+  id: string;
+  name: string;
+  element: ElementType;
+  power: number; // 0 - 100
+  attack: number; // 0 - 1000
+  health: number; // 0 - 1000
+  rarity: RarityTier;
+  effectText: string;
+  artKey: ArtPresetKey;
+  customArtUrl?: string;
+  sockets: PowerSocketId[]; // Up to 5
+  isCustom?: boolean;
+  createdAt?: number;
+}
+
+export interface StatusState {
+  burn: number; // damage per turn tick
+  burnTurns: number; // remaining burn turns
+  curse: number; // skull curse stacks (up to 2 orbiting skulls; weakens ATK 25% & steals 60 HP on enemy skill)
+  poison: number; // toxic tick damage
+  poisonTurns: number; // remaining poison turns
+  armor: number; // absorb shield
+  reflectRatio: number; // 0..0.30 reflected damage while shield/ward active
+  haste: number; // boosts next ability/attack damage & overcharge
+}
+
+export interface CombatantState {
+  card: CardData;
+  currentHealth: number;
+  maxHealth: number;
+  usedSocketIndices: number[]; // indices currently on cooldown (> 0 turns)
+  socketCooldowns: Record<number, number>; // socket index 0..4 -> remaining cooldown turns
+  statuses: StatusState;
+}
+
+export interface CombatTriggerCallout {
+  id: number;
+  side: 'player' | 'enemy';
+  abilityName: string;
+  damage: number;
+  heal?: number;
+  armor?: number;
+  reflectedDamage?: number;
+  bonusStrikeDamage?: number;
+  statusText?: string;
+  isCrit?: boolean;
+}
+
+export type PlayMode = 'duel' | 'battle';
+
+export type AppScreen =
+  | 'title'
+  | 'battle'
+  | 'battle-grid'
+  | 'deck-edit'
+  | 'create-card'
+  | 'libraries';
+
+export interface GameSettings {
+  soundVolume: number; // 0 - 100, default 70
+  ambientEnabled: boolean; // default true
+  adminActivated: boolean;
+}
+
+export interface BattleStatsSnapshot {
+  turns: number;
+  totalDamageDealt: number;
+  abilitiesTriggered: number;
+  enemiesDefeated: number;
+  totalEnemies: number;
+  heroesRemaining: number;
+  victory: boolean;
+}
+
+export interface BattleBoardUnit {
+  uid: string;
+  card: CardData;
+  currentHealth: number;
+  maxHealth: number;
+  attack: number;
+  isCommander: boolean;
+  hasAttacked: boolean;
+}
+
+export interface BattleGridSnapshot {
+  turns: number;
+  totalDamageDealt: number;
+  unitsSummoned: number;
+  enemiesDefeated: number;
+  victory: boolean;
+}
+

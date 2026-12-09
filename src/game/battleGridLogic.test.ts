@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  beginNextPlayerTurn,
+  CENTER_SLOT_INDEX,
+  checkBattleGridVictory,
+  createInitialBattleGridState,
+  GRID_SLOT_COUNT,
+  pickEnemyAttackPair,
+  pickEnemySummonSlot,
+  resolveBoardUnitAttack,
+  summonCardToSlot,
+} from './battleGridLogic';
+import { SEED_CARDS } from '../data/seedCards';
+
+test('createInitialBattleGridState places initial hero and enemy commander in Center Slot 5 (index 4)', () => {
+  const state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend', 'card-solar-valkyrie']);
+  assert.equal(state.playerBoard.length, GRID_SLOT_COUNT);
+  assert.equal(state.enemyBoard.length, GRID_SLOT_COUNT);
+  assert.equal(state.playerBoard[CENTER_SLOT_INDEX]?.card.id, 'card-shadow-fiend');
+  assert.equal(state.playerBoard[CENTER_SLOT_INDEX]?.isCommander, true);
+  assert.equal(state.enemyBoard[CENTER_SLOT_INDEX]?.card.id, 'card-abyssal-titan');
+  assert.equal(state.enemyBoard[CENTER_SLOT_INDEX]?.isCommander, true);
+  assert.equal(state.playerHand.length, 5);
+  assert.equal(state.playerDeck.length, 20);
+  assert.equal(state.enemyHand.length, 5);
+  assert.equal(state.enemyDeck.length, 24);
+});
+
+test('summonCardToSlot summons hand card to open slot and triggers on-summon Dark surge', () => {
+  const state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  // Ensure hand[0] is a DARK card to test adjacent Dark surge on enemy center slot 4
+  const darkHandState = {
+    ...state,
+    playerHand: [SEED_CARDS[0], ...state.playerHand.slice(1)],
+  };
+
+  const res = summonCardToSlot(darkHandState, 'player', 0, 3, 'p-unit-1');
+  assert.equal(res.summoned, true);
+  assert.equal(res.nextState.playerBoard[3]?.card.id, 'card-shadow-fiend');
+  assert.equal(res.nextState.playerHand.length, 4);
+  assert.equal(res.nextState.summonsRemaining, 1);
+  // Shadow Fiend summoned to slot 3 (index 3) hits adjacent enemy in slot 4 (index 4) for 150 Dark DMG
+  assert.equal(res.nextState.enemyBoard[4]?.currentHealth, 920 - 150);
+  assert.equal(res.events[0]?.damage, 150);
+});
+
+test('resolveBoardUnitAttack deals damage, marks attacker spent, moves KO card to Graveyard, and detects Victory', () => {
+  const state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  // Drop enemy commander HP low so one Shadow Fiend strike finishes it
+  state.enemyBoard[CENTER_SLOT_INDEX] = {
+    ...state.enemyBoard[CENTER_SLOT_INDEX]!,
+    currentHealth: 180,
+  };
+
+  const atk = resolveBoardUnitAttack(state, 'player', CENTER_SLOT_INDEX, CENTER_SLOT_INDEX);
+  assert.ok(atk.event);
+  assert.equal(atk.event?.ko, true);
+  assert.equal(atk.nextState.enemyBoard[CENTER_SLOT_INDEX], null);
+  assert.equal(atk.nextState.enemyGraveyard.length, 1);
+  assert.equal(atk.nextState.playerBoard[CENTER_SLOT_INDEX]?.hasAttacked, true);
+
+  const outcome = checkBattleGridVictory(atk.nextState);
+  assert.equal(outcome.finished, true);
+  assert.equal(outcome.victory, true);
+});
+
+test('AI picks strategic summon slot, targets player units, and beginNextPlayerTurn draws and refreshes', () => {
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  // Summon player unit in slot 2
+  state = summonCardToSlot(state, 'player', 0, 2, 'p-1').nextState;
+
+  const summonSlot = pickEnemySummonSlot(state);
+  assert.equal(summonSlot, 2); // Mirrors player slot 2
+
+  const atkPair = pickEnemyAttackPair(state);
+  assert.deepEqual(atkPair, { attackerSlot: 4, targetSlot: 4 });
+
+  const spent = resolveBoardUnitAttack(state, 'player', 4, 4).nextState;
+  assert.equal(spent.playerBoard[4]?.hasAttacked, true);
+
+  const nextTurn = beginNextPlayerTurn(spent);
+  assert.equal(nextTurn.turnNumber, 2);
+  assert.equal(nextTurn.playerBoard[4]?.hasAttacked, false);
+  assert.equal(nextTurn.playerHand.length, 5); // drew 1 back up from 4 -> 5
+  assert.equal(nextTurn.playerDeck.length, 19);
+});

@@ -1,0 +1,140 @@
+import type { CardData } from '../types/game';
+
+export const SEED_CARDS: CardData[] = [
+  {
+    id: 'card-shadow-fiend',
+    name: 'SHADOW FIEND',
+    element: 'DARK',
+    power: 85,
+    attack: 720,
+    health: 840,
+    rarity: 'LEGENDARY',
+    effectText:
+      'When deployed, deals 150 Dark damage to all enemies and drains 5% health per turn. Immune to Stun.',
+    artKey: 'shadow-fiend',
+    sockets: ['burn', 'armor', 'haste', 'drain', 'crit'],
+  },
+  {
+    id: 'card-abyssal-titan',
+    name: 'ABYSSAL TITAN',
+    element: 'POISON / DARK',
+    power: 90,
+    attack: 810,
+    health: 920,
+    rarity: 'EPIC',
+    effectText:
+      'Crushes armor with venomous abyssal strikes. Every second ability inflicts Skull Curse and +25 Poison.',
+    artKey: 'abyssal-titan',
+    sockets: ['poison', 'thorns', 'fury', 'curse', 'blood'],
+  },
+  {
+    id: 'card-ember-drake',
+    name: 'EMBER DRAKE',
+    element: 'FIRE',
+    power: 82,
+    attack: 760,
+    health: 780,
+    rarity: 'EPIC',
+    effectText:
+      'Ignites the arena with molten breath. Burn stacks amplify Flame Slash damage by 15% per stack.',
+    artKey: 'ember-drake',
+    sockets: ['burn', 'fury', 'crit', 'thorns', 'haste'],
+  },
+  {
+    id: 'card-solar-valkyrie',
+    name: 'SOLAR VALKYRIE',
+    element: 'LIGHT',
+    power: 88,
+    attack: 690,
+    health: 890,
+    rarity: 'LEGENDARY',
+    effectText:
+      'Radiant guardian whose Aegis Bastion restores vitality while shattering Dark curses.',
+    artKey: 'solar-valkyrie',
+    sockets: ['armor', 'haste', 'crit', 'blood', 'fury'],
+  },
+  {
+    id: 'card-venom-hydra',
+    name: 'VENOM HYDRA',
+    element: 'POISON / DARK',
+    power: 76,
+    attack: 650,
+    health: 860,
+    rarity: 'RARE',
+    effectText:
+      'Three-headed swamp terror. Regenerates 40 Health whenever an enemy suffers Poison tick damage.',
+    artKey: 'venom-hydra',
+    sockets: ['poison', 'blood', 'curse', 'thorns', 'drain'],
+  },
+  {
+    id: 'card-storm-archon',
+    name: 'STORM ARCHON',
+    element: 'LIGHTNING',
+    power: 80,
+    attack: 740,
+    health: 720,
+    rarity: 'EPIC',
+    effectText:
+      'Channels tempest arcs across the battlefield. Haste sockets deal +25% bonus shock damage.',
+    artKey: 'storm-archon',
+    sockets: ['haste', 'crit', 'burn', 'fury', 'armor'],
+  },
+  {
+    id: 'card-void-reaper',
+    name: 'VOID REAPER',
+    element: 'DARK',
+    power: 74,
+    attack: 790,
+    health: 680,
+    rarity: 'RARE',
+    effectText:
+      'Harvests cursed souls. Strikes against Skull-Cursed foes trigger an automatic Void Siphon.',
+    artKey: 'void-reaper',
+    sockets: ['curse', 'drain', 'crit', 'blood', 'haste'],
+  },
+  {
+    id: 'card-iron-colossus',
+    name: 'IRON COLOSSUS',
+    element: 'EARTH',
+    power: 68,
+    attack: 580,
+    health: 960,
+    rarity: 'UNCOMMON',
+    effectText:
+      'Forged in obsidian bedrock. Begins battle with reinforced plating and relentless Spike Carapace.',
+    artKey: 'iron-colossus',
+    sockets: ['armor', 'thorns', 'fury', 'crit', 'blood'],
+  },
+  {
+    id: 'card-frost-wraith',
+    name: 'FROST WRAITH',
+    element: 'FROST',
+    power: 64,
+    attack: 610,
+    health: 710,
+    rarity: 'UNCOMMON',
+    effectText:
+      'Chilling specter that saps enemy tempo and pierces shields with glacial precision.',
+    artKey: 'frost-wraith',
+    sockets: ['curse', 'armor', 'haste', 'drain', 'poison'],
+  },
+  {
+    id: 'card-blood-knight',
+    name: 'BLOOD KNIGHT',
+    element: 'FIRE',
+    power: 58,
+    attack: 640,
+    health: 660,
+    rarity: 'COMMON',
+    effectText:
+      'Sworn vanguard of the Crimson Keep. Converts fierce melee strikes into stolen vitality.',
+    artKey: 'blood-knight',
+    sockets: ['blood', 'crit', 'burn', 'armor', 'fury'],
+  },
+];
+
+export const DEFAULT_CHOSEN_HERO_IDS: string[] = [
+  'card-shadow-fiend',
+  'card-solar-valkyrie',
+  'card-ember-drake',
+];
