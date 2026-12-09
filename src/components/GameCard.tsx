@@ -35,40 +35,23 @@ interface GameCardProps {
   className?: string;
 }
 
+// Every rarity shares one neutral grey frame — rarity is shown by the gem, not by frame color.
+const GREY_FRAME = {
+  border: '#8b8f96',
+  glow: 'rgba(148, 163, 184, 0.28)',
+  badgeBg: '#3f444b',
+  labelColor: '#d3d7dc',
+};
+
 const RARITY_STYLES: Record<
   RarityTier,
   { border: string; glow: string; badgeBg: string; labelColor: string }
 > = {
-  COMMON: {
-    border: '#78716c',
-    glow: 'rgba(148, 163, 184, 0.25)',
-    badgeBg: '#334155',
-    labelColor: '#cbd5e1',
-  },
-  UNCOMMON: {
-    border: '#34d399',
-    glow: 'rgba(52, 211, 153, 0.35)',
-    badgeBg: '#064e3b',
-    labelColor: '#6ee7b7',
-  },
-  RARE: {
-    border: '#60a5fa',
-    glow: 'rgba(96, 165, 250, 0.42)',
-    badgeBg: '#1e3a8a',
-    labelColor: '#93c5fd',
-  },
-  EPIC: {
-    border: '#c084fc',
-    glow: 'rgba(192, 132, 252, 0.48)',
-    badgeBg: '#4c1d95',
-    labelColor: '#d8b4fe',
-  },
-  LEGENDARY: {
-    border: '#f5b942',
-    glow: 'rgba(245, 185, 66, 0.55)',
-    badgeBg: '#6b3e0d',
-    labelColor: '#fde68a',
-  },
+  COMMON: { ...GREY_FRAME },
+  UNCOMMON: { ...GREY_FRAME },
+  RARE: { ...GREY_FRAME },
+  EPIC: { ...GREY_FRAME },
+  LEGENDARY: { ...GREY_FRAME },
 };
 
 export const GameCard: React.FC<GameCardProps> = ({

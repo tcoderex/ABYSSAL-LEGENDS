@@ -6,23 +6,35 @@ import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 
-const RARITY_FRAME: Record<RarityTier, { border: string; glow: string; labelColor: string }> = {
-  COMMON: { border: '#78716c', glow: 'rgba(148,163,184,0.25)', labelColor: '#cbd5e1' },
-  UNCOMMON: { border: '#34d399', glow: 'rgba(52,211,153,0.38)', labelColor: '#6ee7b7' },
-  RARE: { border: '#60a5fa', glow: 'rgba(96,165,250,0.46)', labelColor: '#93c5fd' },
-  EPIC: { border: '#c084fc', glow: 'rgba(192,132,252,0.52)', labelColor: '#d8b4fe' },
-  LEGENDARY: { border: '#f5b942', glow: 'rgba(245,185,66,0.62)', labelColor: '#fde68a' },
+// Every rarity shares one neutral grey frame — rarity is shown by the gem, not by frame color.
+const GREY_FRAME = {
+  border: '#8b8f96',
+  glow: 'rgba(148,163,184,0.28)',
+  labelColor: '#d3d7dc',
 };
 
-const ELEMENT_AURA: Record<ElementType, string> = {
-  FIRE: 'rgba(249, 115, 22, 0.32)',
-  'POISON / DARK': 'rgba(16, 185, 129, 0.28)',
-  DARK: 'rgba(168, 85, 247, 0.30)',
-  LIGHT: 'rgba(250, 204, 21, 0.30)',
-  LIGHTNING: 'rgba(56, 189, 248, 0.32)',
-  FROST: 'rgba(103, 232, 249, 0.30)',
-  EARTH: 'rgba(217, 119, 6, 0.26)',
+const RARITY_FRAME: Record<RarityTier, { border: string; glow: string; labelColor: string }> = {
+  COMMON: { ...GREY_FRAME },
+  UNCOMMON: { ...GREY_FRAME },
+  RARE: { ...GREY_FRAME },
+  EPIC: { ...GREY_FRAME },
+  LEGENDARY: { ...GREY_FRAME },
 };
+
+// Element auras no longer tint the frame — grey stays the base so blue/yellow read as game state.
+const ELEMENT_AURA: Record<ElementType, string> = {
+  FIRE: 'rgba(148,163,184,0.20)',
+  'POISON / DARK': 'rgba(148,163,184,0.20)',
+  DARK: 'rgba(148,163,184,0.20)',
+  LIGHT: 'rgba(148,163,184,0.20)',
+  LIGHTNING: 'rgba(148,163,184,0.20)',
+  FROST: 'rgba(148,163,184,0.20)',
+  EARTH: 'rgba(148,163,184,0.20)',
+};
+
+// Battle state colors: playable card = blue, clicked/selected card = yellow.
+const PLAYABLE_BORDER = '#60a5fa';
+const PLAYABLE_GLOW = 'rgba(96,165,250,0.72)';
 
 // Responsive proportions calibrated from Phone (390px) -> Laptop (1024x640) -> Desktop (1440x900) -> Full HD (1920x1080)
 export const MONSTER_SLOT_SIZE =
@@ -42,6 +54,8 @@ interface BattleCardTileProps {
   attackOverride?: number;
   isCommander?: boolean;
   isSelected?: boolean;
+  /** Card can be played right now (summonable this turn) — draws a blue frame. */
+  isPlayable?: boolean;
   isValidTarget?: boolean;
   isSpent?: boolean;
   isDragOrigin?: boolean;
@@ -74,6 +88,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   attackOverride,
   isCommander = false,
   isSelected = false,
+  isPlayable = false,
   isValidTarget = false,
   isSpent = false,
   isDragOrigin = false,
@@ -113,8 +128,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const hasFoil = card.rarity === 'LEGENDARY' || card.rarity === 'EPIC' || card.rarity === 'RARE';
 
   const commanderColor = ownerSide === 'enemy' ? '#f97316' : '#f5b942';
-  const commanderGlow =
-    ownerSide === 'enemy' ? 'rgba(249,115,22,0.78)' : 'rgba(245,185,66,0.78)';
+  const commanderGlow = 'rgba(148,163,184,0.35)';
 
   const borderCol = dragOverSelf
     ? '#fde047'
@@ -122,9 +136,12 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     ? '#fde047'
     : isValidTarget
     ? '#fde047'
-    : variant === 'hand'
-    ? '#60a5fa' // Playable cards in hand are blue
-    : '#78716c'; // Base cards / field units are neutral stone grey (#78716c) unless selected/target
+    : isPlayable
+    ? PLAYABLE_BORDER // Cards that can be played right now are blue
+    : '#8b8f96'; // Neutral grey base — no rarity/element frame colors
+
+  // Resting outer glow: blue while the card is playable, neutral grey otherwise.
+  const baseGlow = isPlayable ? PLAYABLE_GLOW : rStyle.glow;
 
   const animClass =
     animState === 'hit'
@@ -177,11 +194,19 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   };
 
   const triggerCardClick = (e?: React.MouseEvent) => {
-    if (e && pointerStartRef.current) {
-      const dx = Math.abs(e.clientX - pointerStartRef.current.x);
-      const dy = Math.abs(e.clientY - pointerStartRef.current.y);
-      if (dx > 9 || dy > 9) {
-        return; // Drag in progress
+    // The tile root and its inner artwork/stat-bar buttons both listen for clicks, so one
+    // physical click would otherwise fire this twice and toggle selection straight back off.
+    if (e) {
+      const marker = e as React.MouseEvent & { abyssalClickHandled?: boolean };
+      if (marker.abyssalClickHandled) return;
+      marker.abyssalClickHandled = true;
+
+      if (pointerStartRef.current) {
+        const dx = Math.abs(e.clientX - pointerStartRef.current.x);
+        const dy = Math.abs(e.clientY - pointerStartRef.current.y);
+        if (dx > 9 || dy > 9) {
+          return; // Drag in progress
+        }
       }
     }
     soundEngine.playClick();
@@ -244,7 +269,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           isDragOrigin ? 'opacity-45 scale-95' : ''
         } ${
           isSelected
-            ? 'scale-[1.08] -translate-y-2.5 z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)]'
+            ? 'scale-[1.08] -translate-y-2.5 z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)] animate-selected-glow'
             : dragOverSelf
             ? 'scale-[1.06] -translate-y-2 z-30 ring-2 ring-amber-300'
             : isValidTarget
@@ -272,7 +297,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
               ? '0 0 24px rgba(253,224,71,0.88), 0 6px 0 #1f1711, 0 14px 28px rgba(0,0,0,0.94)'
               : isValidTarget
               ? '0 0 24px rgba(251,113,133,0.85), 0 6px 0 #1f1711, 0 14px 26px rgba(0,0,0,0.92)'
-              : `0 6px 0 #1c1510, 0 0 16px ${rStyle.glow}, 0 0 22px ${elemGlow}, 0 14px 24px rgba(0,0,0,0.9)`,
+              : `0 6px 0 #1c1510, 0 0 ${isPlayable ? 24 : 16}px ${baseGlow}, 0 0 22px ${elemGlow}, 0 14px 24px rgba(0,0,0,0.9)`,
           }}
         >
           {/* Specular Parallax 3D Sheen */}
@@ -492,7 +517,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         isDragOrigin ? 'opacity-45 scale-95' : ''
       } ${
         isSelected
-          ? 'scale-[1.08] -translate-y-2.5 z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)]'
+          ? 'scale-[1.08] -translate-y-2.5 z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)] animate-selected-glow'
           : dragOverSelf
           ? 'scale-[1.06] -translate-y-2 z-30 ring-2 ring-amber-300'
           : isValidTarget
@@ -515,7 +540,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           ? '0 0 24px rgba(251,113,133,0.85), 0 6px 0 #1c1510, 0 16px 28px rgba(0,0,0,0.92)'
           : isCommander || isHero
           ? `0 6px 0 #1d1510, 0 0 26px ${commanderGlow}, 0 0 32px ${elemGlow}, 0 16px 32px rgba(0,0,0,0.95)`
-          : `0 5px 0 #1a1410, 0 0 15px ${rStyle.glow}, 0 12px 24px rgba(0,0,0,0.9)`,
+          : `0 5px 0 #1a1410, 0 0 ${isPlayable ? 24 : 15}px ${baseGlow}, 0 12px 24px rgba(0,0,0,0.9)`,
       }}
     >
       {/* 3D Specular Parallax Glare */}

@@ -1168,6 +1168,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   card={card}
                   cachedArtMap={cachedArtMap}
                   variant="hand"
+                  isPlayable={canDragCard}
                   isSelected={selectedHandIdx === idx}
                   isDragOrigin={dragSource?.type === 'hand' && dragSource.index === idx}
                   isDraggingActive={isDraggingActive}
@@ -1490,20 +1491,20 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-[250px] sm:w-[280px] md:w-[305px] aspect-[1/1.42] rounded-[16px] p-[4px] select-none [transform-style:preserve-3d] shadow-[0_24px_65px_rgba(0,0,0,0.88),0_0_36px_rgba(245,185,66,0.6)] cursor-default animate-scale-in"
+            className="relative w-[250px] sm:w-[280px] md:w-[305px] aspect-[1/1.42] rounded-[16px] p-[4px] select-none [transform-style:preserve-3d] shadow-[0_24px_65px_rgba(0,0,0,0.88),0_0_36px_rgba(148,163,184,0.55)] cursor-default animate-scale-in"
             style={{
-              background: 'linear-gradient(165deg, #785a37 0%, #241d17 48%, #4f3b25 100%)',
-              border: '2.5px solid #f5b942',
+              background: 'linear-gradient(165deg, #4a4d52 0%, #241d17 48%, #3d4045 100%)',
+              border: '2.5px solid #8b8f96',
             }}
           >
-            {/* Dynamic Side Bronze Diamond Rivets */}
+            {/* Dynamic Side Diamond Rivets */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-amber-200/90 bg-amber-400 z-20 shadow-[0_0_8px_#f59e0b]"
+              className="pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-slate-200/80 bg-[#8b8f96] z-20 shadow-[0_0_8px_rgba(148,163,184,0.8)]"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-amber-200/90 bg-amber-400 z-20 shadow-[0_0_8px_#f59e0b]"
+              className="pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-slate-200/80 bg-[#8b8f96] z-20 shadow-[0_0_8px_rgba(148,163,184,0.8)]"
             />
 
             <div className="relative w-full h-full rounded-[10px] overflow-hidden bg-[#100d14] border border-[#6b5232] flex flex-col justify-between">

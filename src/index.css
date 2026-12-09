@@ -409,6 +409,23 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
   animation: deckDrawPulse 550ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Pulsing yellow ring + glow for a clicked/selected battle card */
+@keyframes selectedGlowPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.85), 0 0 26px rgba(253, 224, 71, 0.55),
+      0 6px 0 #1c1510, 0 16px 30px rgba(0, 0, 0, 0.94);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(251, 191, 36, 1), 0 0 42px rgba(253, 224, 71, 0.95),
+      0 6px 0 #1c1510, 0 16px 30px rgba(0, 0, 0, 0.94);
+  }
+}
+
+.animate-selected-glow {
+  animation: selectedGlowPulse 1150ms ease-in-out infinite;
+}
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -435,7 +452,8 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
   .animate-summon-puff,
   .animate-torch-flicker,
   .animate-graveyard-soul,
-  .animate-deck-draw {
+  .animate-deck-draw,
+  .animate-selected-glow {
     animation: none !important;
   }
 }
