@@ -489,7 +489,10 @@ export function loadPersistedCards(): CardData[] {
     if (!raw) return SEED_CARDS;
     const parsed = JSON.parse(raw) as CardData[];
     if (!Array.isArray(parsed) || parsed.length === 0) return SEED_CARDS;
-    return parsed;
+    // Merge seed cards added after the save was written (e.g. new monsters).
+    const savedIds = new Set(parsed.map((c) => c?.id).filter(Boolean));
+    const missingSeeds = SEED_CARDS.filter((c) => !savedIds.has(c.id));
+    return missingSeeds.length > 0 ? [...parsed, ...missingSeeds] : parsed;
   } catch {
     return SEED_CARDS;
   }
@@ -596,30 +599,63 @@ export function savePersistedBattleDecks(state: BattleDecksState): void {
   }
 }
 
+/** Which Options blocks start open. Saved per block id in settings. */
+export const DEFAULT_OPTIONS_SECTIONS_OPEN: Record<string, boolean> = {
+  sound: true,
+  'hand-card-hover': true,
+  'card-preview-timing': true,
+  'fade-options': false,
+  'speed-draw-card': false,
+  admin: true,
+};
+
+/** Default values for every option. RESET ALL writes these back. */
+export const DEFAULT_SETTINGS: GameSettings = {
+  soundVolume: 70,
+  ambientEnabled: true,
+  adminActivated: false,
+  handPreviewMode: 'preview',
+  handEnlargeScale: 1.3,
+  handPreviewFadeInMs: 400,
+  handPreviewFadeOutMs: 400,
+  fieldPreviewFadeInMs: 1000,
+  fieldPreviewFadeOutMs: 500,
+  handPreviewAppearMs: 1000,
+  handPreviewDisappearMs: 300,
+  fieldPreviewAppearMs: 2000,
+  fieldPreviewDisappearMs: 500,
+  cardDrawSpeedMs: 2800,
+  handSpreadSpeedMs: 2600,
+  monsterSlotScale: 1.0,
+  heroSlotScale: 1.0,
+  handCardScale: 1.0,
+  deckScale: 1.0,
+  graveyardScale: 1.0,
+  slotGapScale: 1.0,
+  optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
+};
+
+function loadOptionsSectionsOpen(saved: unknown): Record<string, boolean> {
+  const sectionsOpen: Record<string, boolean> = { ...DEFAULT_OPTIONS_SECTIONS_OPEN };
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+    for (const [id, value] of Object.entries(saved as Record<string, unknown>)) {
+      if (typeof value === 'boolean') sectionsOpen[id] = value;
+    }
+  }
+  return sectionsOpen;
+}
+
 export function loadPersistedSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-    if (!raw)
-      return {
-        soundVolume: 70,
-        ambientEnabled: true,
-        adminActivated: false,
-        handPreviewMode: 'preview',
-        handPreviewFadeInMs: 400,
-        handPreviewFadeOutMs: 400,
-        fieldPreviewFadeInMs: 1000,
-        fieldPreviewFadeOutMs: 500,
-        handPreviewAppearMs: 1000,
-        handPreviewDisappearMs: 300,
-        fieldPreviewAppearMs: 2000,
-        fieldPreviewDisappearMs: 500,
-      };
+    if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
     return {
       soundVolume: clampNumber(parsed.soundVolume ?? 70, 0, 100),
       ambientEnabled: parsed.ambientEnabled !== undefined ? Boolean(parsed.ambientEnabled) : true,
       adminActivated: Boolean(parsed.adminActivated),
       handPreviewMode: parsed.handPreviewMode === 'enlarge' ? 'enlarge' : 'preview',
+      handEnlargeScale: Math.max(1.0, Math.min(2.0, parsed.handEnlargeScale ?? 1.3)),
       handPreviewFadeInMs: clampNumber(parsed.handPreviewFadeInMs ?? 400, 0, 2000),
       handPreviewFadeOutMs: clampNumber(parsed.handPreviewFadeOutMs ?? 400, 0, 2000),
       fieldPreviewFadeInMs: clampNumber(parsed.fieldPreviewFadeInMs ?? 1000, 0, 2000),
@@ -628,22 +664,18 @@ export function loadPersistedSettings(): GameSettings {
       handPreviewDisappearMs: clampNumber(parsed.handPreviewDisappearMs ?? 300, 0, 2000),
       fieldPreviewAppearMs: clampNumber(parsed.fieldPreviewAppearMs ?? 2000, 0, 3000),
       fieldPreviewDisappearMs: clampNumber(parsed.fieldPreviewDisappearMs ?? 500, 0, 2000),
+      cardDrawSpeedMs: clampNumber(parsed.cardDrawSpeedMs ?? 2800, 600, 6000),
+      handSpreadSpeedMs: clampNumber(parsed.handSpreadSpeedMs ?? 2600, 400, 4000),
+      monsterSlotScale: Math.max(0.6, Math.min(1.5, parsed.monsterSlotScale ?? 1.0)),
+      heroSlotScale: Math.max(0.6, Math.min(1.5, parsed.heroSlotScale ?? 1.0)),
+      handCardScale: Math.max(0.6, Math.min(1.5, parsed.handCardScale ?? 1.0)),
+      deckScale: Math.max(0.6, Math.min(1.5, parsed.deckScale ?? 1.0)),
+      graveyardScale: Math.max(0.6, Math.min(1.5, parsed.graveyardScale ?? 1.0)),
+      slotGapScale: Math.max(0.5, Math.min(2.0, parsed.slotGapScale ?? 1.0)),
+      optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
     };
   } catch {
-    return {
-      soundVolume: 70,
-      ambientEnabled: true,
-      adminActivated: false,
-      handPreviewMode: 'preview',
-      handPreviewFadeInMs: 400,
-      handPreviewFadeOutMs: 400,
-      fieldPreviewFadeInMs: 1000,
-      fieldPreviewFadeOutMs: 500,
-      handPreviewAppearMs: 1000,
-      handPreviewDisappearMs: 300,
-      fieldPreviewAppearMs: 2000,
-      fieldPreviewDisappearMs: 500,
-    };
+    return { ...DEFAULT_SETTINGS };
   }
 }
 

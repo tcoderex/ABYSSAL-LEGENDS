@@ -44,6 +44,14 @@ export const HERO_SLOT_SIZE =
 export const HAND_CARD_SIZE =
   'w-[74px] h-[104px] sm:w-[clamp(90px,8.2vw,124px)] sm:h-[clamp(114px,16.5vh,158px)]';
 
+// Base dimensions for scaling calculations
+export const BASE_MONSTER_WIDTH = 120;
+export const BASE_MONSTER_HEIGHT = 146;
+export const BASE_HERO_WIDTH = 170;
+export const BASE_HERO_HEIGHT = 176;
+export const BASE_HAND_WIDTH = 124;
+export const BASE_HAND_HEIGHT = 158;
+
 interface BattleCardTileProps {
   card: CardData;
   cachedArtMap?: Record<string, string>;
@@ -62,8 +70,12 @@ interface BattleCardTileProps {
   isSpent?: boolean;
   /** Player board slot index, used as a hit target for custom hand dragging. */
   dataSlot?: number;
-  /** Hand cards gently enlarge by 30% on hover instead of opening the big preview. */
+  /** Hand cards gently enlarge on hover instead of opening the big preview. */
   enlargeOnHover?: boolean;
+  /** Scale multiplier for enlarge mode. Default 1.3. */
+  enlargeScale?: number;
+  /** Global scale multiplier for card size. Default 1.0. */
+  cardScale?: number;
   isDragOrigin?: boolean;
   canAcceptDrop?: boolean;
   isDraggingActive?: boolean;
@@ -100,6 +112,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   isSpent = false,
   dataSlot,
   enlargeOnHover = false,
+  enlargeScale = 1.3,
+  cardScale = 1.0,
   isDragOrigin = false,
   canAcceptDrop = false,
   isDraggingActive = false,
@@ -148,6 +162,19 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const isSummonedMonster = variant === 'board';
   const isOnField = isHero || isSummonedMonster;
   const hasFoil = card.rarity === 'LEGENDARY' || card.rarity === 'EPIC' || card.rarity === 'RARE';
+
+  // Calculate scaled dimensions
+  const scale = cardScale || 1.0;
+  const scaledWidth = isHero
+    ? Math.round(BASE_HERO_WIDTH * scale)
+    : isSummonedMonster
+    ? Math.round(BASE_MONSTER_WIDTH * scale)
+    : Math.round(BASE_HAND_WIDTH * scale);
+  const scaledHeight = isHero
+    ? Math.round(BASE_HERO_HEIGHT * scale)
+    : isSummonedMonster
+    ? Math.round(BASE_MONSTER_HEIGHT * scale)
+    : Math.round(BASE_HAND_HEIGHT * scale);
 
   const commanderColor = ownerSide === 'enemy' ? '#f97316' : '#f5b942';
   const commanderGlow = 'rgba(148,163,184,0.35)';
@@ -237,7 +264,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const effectiveScale = fieldHoverZoom
     ? 1.15
     : enlargeActive
-    ? Math.max(tiltScale, 1.3)
+    ? Math.max(tiltScale, enlargeScale)
     : tiltScale;
   const grabLift = grab !== null && canGrab && !isDragOrigin;
   const clampTilt = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -371,7 +398,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           onHoverEnd?.();
         }}
         title={isOnField ? 'Click to select / attack · Right-click to preview' : undefined}
-        className={`group/field relative ${MONSTER_SLOT_SIZE} animate-summon-puff select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
+        className={`group/field relative animate-summon-puff select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
           isDragOrigin ? 'opacity-45 scale-95' : ''
         } ${
           isSelected
@@ -384,6 +411,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         } ${fieldHoverZoom ? 'z-50' : ''} ${isSpent ? 'opacity-80 saturate-[0.78]' : ''} ${
           draggable ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
+        style={{ width: `${scaledWidth}px`, height: `${scaledHeight}px` }}
       >
         {/* 3D Tabletop Contact Shadow Plate */}
         <div
@@ -569,8 +597,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   }
 
   // 3D Hero Centerpiece (Slot 5) & Fanned Hand Cards
-  const sizeClass = isHero ? HERO_SLOT_SIZE : HAND_CARD_SIZE;
-
   return (
     <div
       ref={(el) => {
@@ -607,7 +633,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         onHoverEnd?.();
       }}
       title={isOnField ? 'Click to select / attack · Right-click to preview' : 'Click or Drag to summon · Right-click to preview'}
-      className={`group/field relative ${sizeClass} rounded-[10px] p-[3.5px] select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
+      className={`group/field relative rounded-[10px] p-[3.5px] select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
         isDragOrigin ? 'opacity-45 scale-95' : ''
       } ${
         isSelected
@@ -623,6 +649,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
       style={{
+        width: `${scaledWidth}px`,
+        height: `${scaledHeight}px`,
         transform: card3DTransform,
         background: 'linear-gradient(165deg, #624e35 0%, #241d17 48%, #413322 100%)',
         border: `2px solid ${borderCol}`,
@@ -1057,12 +1085,18 @@ export const DeckPileWidget: React.FC<{
   count: number;
   cachedArtMap?: Record<string, string>;
   pulse?: boolean;
-}> = ({ side, count, cachedArtMap, pulse = false }) => {
+  scale?: number;
+}> = ({ side, count, cachedArtMap, pulse = false, scale = 1.0 }) => {
   const isEnemy = side === 'enemy';
   const deckArtSrc = isEnemy
     ? cachedArtMap?.['deck-enemy'] || BUNDLED_ART_URLS.deckEnemy
     : cachedArtMap?.['deck-player'] || BUNDLED_ART_URLS.deckPlayer;
   const visibleLayers = count >= 12 ? 3 : count >= 4 ? 2 : count > 0 ? 1 : 0;
+
+  const baseWidth = 96;
+  const baseHeight = 134;
+  const scaledWidth = Math.round(baseWidth * scale);
+  const scaledHeight = Math.round(baseHeight * scale);
 
   return (
     <div
@@ -1070,10 +1104,14 @@ export const DeckPileWidget: React.FC<{
       data-testid={`${side}-deck`}
     >
       <div
-        className={`relative w-[clamp(62px,6.4vw,96px)] h-[clamp(88px,14.2vh,134px)] transition-transform duration-200 group-hover/deck:-translate-y-1 ${
+        className={`relative transition-transform duration-200 group-hover/deck:-translate-y-1 ${
           pulse ? 'animate-deck-draw' : ''
         }`}
-        style={{ transform: 'perspective(900px) rotateX(8deg)' }}
+        style={{
+          width: `${scaledWidth}px`,
+          height: `${scaledHeight}px`,
+          transform: 'perspective(900px) rotateX(8deg)',
+        }}
       >
         {/* Multi-layered 3D Stacked Card Edges Underneath */}
         {visibleLayers >= 3 && (
@@ -1150,9 +1188,15 @@ export const GraveyardPileWidget: React.FC<{
   cachedArtMap?: Record<string, string>;
   pulse?: boolean;
   onClick?: () => void;
-}> = ({ count, side, cachedArtMap, pulse = false, onClick }) => {
+  scale?: number;
+}> = ({ count, side, cachedArtMap, pulse = false, onClick, scale = 1.0 }) => {
   const graveyardSrc = cachedArtMap?.['graveyard-pile'] || BUNDLED_ART_URLS.graveyardPile;
   const visibleLayers = count >= 4 ? 3 : count >= 2 ? 2 : count > 0 ? 1 : 0;
+
+  const baseWidth = 96;
+  const baseHeight = 134;
+  const scaledWidth = Math.round(baseWidth * scale);
+  const scaledHeight = Math.round(baseHeight * scale);
 
   return (
     <div className="flex flex-col items-center gap-1 select-none shrink-0" data-testid={`${side}-graveyard`}>
@@ -1164,8 +1208,12 @@ export const GraveyardPileWidget: React.FC<{
         }}
         aria-label={`Inspect ${side === 'enemy' ? 'Enemy' : 'Player'} Graveyard (${count} cards)`}
         title={`Click to inspect ${side === 'enemy' ? 'Enemy' : 'Player'} Graveyard (${count} cards)`}
-        className={`group/gy relative w-[clamp(62px,6.4vw,96px)] h-[clamp(88px,14.2vh,134px)] transition-transform duration-200 hover:-translate-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 rounded-[9px]`}
-        style={{ transform: 'perspective(900px) rotateX(8deg)' }}
+        className={`group/gy relative transition-transform duration-200 hover:-translate-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 rounded-[9px]`}
+        style={{
+          width: `${scaledWidth}px`,
+          height: `${scaledHeight}px`,
+          transform: 'perspective(900px) rotateX(8deg)',
+        }}
       >
         {/* Layered Fallen-Card Edges */}
         {visibleLayers >= 3 && (

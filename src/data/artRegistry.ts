@@ -97,4 +97,14 @@ export const AI_ART_PROMPTS: Record<string, { prompt: string; aspectRatio: '1:1'
     prompt:
       'Dark fantasy trading card portrait of Blood Knight, cursed crimson vanguard in spiked dark steel armor and blood-red cloak holding a runic greatsword',
   },
+  'oracle-wyrm': {
+    aspectRatio: '1:1',
+    prompt:
+      'Dark fantasy trading card portrait of Oracle Wyrm, hooded serpent dragon coiled around floating glowing tarot cards and violet prophecy runes in a dark shrine',
+  },
+  'abyssal-oracle': {
+    aspectRatio: '1:1',
+    prompt:
+      'Dark fantasy trading card portrait of Abyssal Oracle, hooded seer in tattered teal robes surrounded by floating glowing rune tablets and icy abyssal mist',
+  },
 };

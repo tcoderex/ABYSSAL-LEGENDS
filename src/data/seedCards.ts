@@ -131,6 +131,34 @@ export const SEED_CARDS: CardData[] = [
     artKey: 'blood-knight',
     sockets: ['blood', 'crit', 'burn', 'armor', 'fury'],
   },
+  {
+    id: 'card-oracle-wyrm',
+    name: 'ORACLE WYRM',
+    element: 'DARK',
+    power: 70,
+    attack: 540,
+    health: 760,
+    rarity: 'RARE',
+    effectText:
+      'When summoned, draws 3 cards from your deck into your hand. Use it to test how multiple card draws trigger.',
+    artKey: 'oracle-wyrm',
+    sockets: ['curse', 'drain', 'haste', 'crit', 'blood'],
+    drawOnSummon: 3,
+  },
+  {
+    id: 'card-abyssal-oracle',
+    name: 'ABYSSAL ORACLE',
+    element: 'FROST',
+    power: 72,
+    attack: 520,
+    health: 700,
+    rarity: 'RARE',
+    effectText:
+      'When summoned, draws 3 cards from your deck into your hand. Its frozen prophecies never lie.',
+    artKey: 'abyssal-oracle',
+    sockets: ['curse', 'drain', 'haste', 'crit', 'blood'],
+    drawOnSummon: 3,
+  },
 ];
 
 export const DEFAULT_CHOSEN_HERO_IDS: string[] = [

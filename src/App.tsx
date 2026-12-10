@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AppScreen, BattleDecksState, CardData, GameSettings, PlayMode } from './types/game';
 import {
+  MAX_BATTLE_DECK_COPIES,
+  MAX_BATTLE_DECK_SIZE,
   loadPersistedBattleDecks,
   loadPersistedCards,
   loadPersistedDeck,
@@ -11,6 +13,7 @@ import {
   savePersistedSettings,
 } from './game/cardLogic';
 import { AI_ART_PROMPTS } from './data/artRegistry';
+import { SEED_CARDS } from './data/seedCards';
 import {
   getAllCachedArt,
   removeCachedArt,
@@ -23,6 +26,8 @@ import { OptionsModal } from './components/OptionsModal';
 import { PlayModeModal } from './components/PlayModeModal';
 import { CardsLibraryView } from './components/CardsLibraryView';
 import { CreateCardView } from './components/CreateCardView';
+import { BattleCardForgeView } from './components/BattleCardForgeView';
+import { CardForgeModeModal } from './components/CardForgeModeModal';
 import { DeckEditView } from './components/DeckEditView';
 import { DeckEditSelectView } from './components/DeckEditSelectView';
 import { BattleDeckBuilderView } from './components/BattleDeckBuilderView';
@@ -55,6 +60,20 @@ export default function App() {
   });
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [playModeOpen, setPlayModeOpen] = useState(false);
+  const [cardForgeOpen, setCardForgeOpen] = useState(false);
+
+  // Keep the in-memory card list in sync with the bundled seed set. A tab left
+  // open across an update keeps the card list created at mount, so newly
+  // shipped seed cards (like ABYSSAL ORACLE) would otherwise be invisible in
+  // the deck builders until a hard refresh.
+  useEffect(() => {
+    const known = new Set(cards.map((c) => c.id));
+    const missing = SEED_CARDS.filter((c) => !known.has(c.id));
+    if (missing.length === 0) return;
+    const merged = [...cards, ...missing];
+    setCards(merged);
+    savePersistedCards(merged);
+  }, [cards]);
 
   // Hydrate IndexedDB artwork cache on startup
   useEffect(() => {
@@ -120,8 +139,12 @@ export default function App() {
 
   const handleUpdateSettings = (next: GameSettings) => {
     setSettings(next);
-    savePersistedSettings(next);
   };
+
+  // Persist every settings change as it happens, so no change is lost.
+  useEffect(() => {
+    savePersistedSettings(settings);
+  }, [settings]);
 
   const handleSaveCustomCard = (newCard: CardData) => {
     setCards((prev) => {
@@ -129,6 +152,32 @@ export default function App() {
       savePersistedCards(updated);
       return updated;
     });
+  };
+
+  const handleUpdateCustomCard = (updatedCard: CardData) => {
+    setCards((prev) => {
+      const updated = prev.map((c) => (c.id === updatedCard.id ? updatedCard : c));
+      savePersistedCards(updated);
+      return updated;
+    });
+  };
+
+  const handleAddCardToBattleDeck = (cardId: string): boolean => {
+    const deck = battleDecks.decks[battleDecks.equippedIndex];
+    if (!deck) return false;
+    const copies = deck.cardIds.filter((id) => id === cardId).length;
+    if (copies >= MAX_BATTLE_DECK_COPIES || deck.cardIds.length >= MAX_BATTLE_DECK_SIZE) {
+      return false;
+    }
+    const next: BattleDecksState = {
+      decks: battleDecks.decks.map((d, i) =>
+        i === battleDecks.equippedIndex ? { ...d, cardIds: [...d.cardIds, cardId] } : d
+      ),
+      equippedIndex: battleDecks.equippedIndex,
+    };
+    setBattleDecks(next);
+    savePersistedBattleDecks(next);
+    return true;
   };
 
   const handleDeleteCustomCard = (cardId: string) => {
@@ -213,7 +262,7 @@ export default function App() {
             soundEngine.playModalOpen();
             setOptionsOpen(true);
           }}
-          onOpenCreateCard={() => setScreen('create-card')}
+          onOpenCardForge={() => setCardForgeOpen(true)}
           onOpenLibraries={() => setScreen('libraries')}
         />
       )}
@@ -236,6 +285,20 @@ export default function App() {
           onSaveCard={handleSaveCustomCard}
           onBack={() => setScreen('title')}
           onGoToLibrary={() => setScreen('libraries')}
+        />
+      )}
+
+      {screen === 'battle-card-forge' && (
+        <BattleCardForgeView
+          cachedArtMap={cachedArtMap}
+          onSaveCard={handleSaveCustomCard}
+          onUpdateCard={handleUpdateCustomCard}
+          onAddToBattleDeck={handleAddCardToBattleDeck}
+          equippedBattleDeckName={equippedBattleDeck?.name}
+          equippedBattleDeckCount={equippedBattleDeck?.cardIds.length ?? 0}
+          onBack={() => setScreen('title')}
+          onGoToLibrary={() => setScreen('libraries')}
+          onGoToBattleDeckBuilder={() => setScreen('battle-deck-edit')}
         />
       )}
 
@@ -314,6 +377,7 @@ export default function App() {
           cachedArtMap={cachedArtMap}
           settings={settings}
           onExitToMenu={() => setScreen('title')}
+          onOpenSettings={() => setOptionsOpen(true)}
           onGameStateChange={(state) => {
             document.body.dataset.state = state;
           }}
@@ -327,19 +391,34 @@ export default function App() {
         onClose={() => setPlayModeOpen(false)}
       />
 
+      <CardForgeModeModal
+        isOpen={cardForgeOpen}
+        battleDeckSummary={
+          equippedBattleDeck
+            ? `${equippedBattleDeck.name} · ${equippedBattleDeck.cardIds.length} CARDS`
+            : undefined
+        }
+        onSelectMode={(mode) => {
+          setCardForgeOpen(false);
+          setScreen(mode === 'battle' ? 'battle-card-forge' : 'create-card');
+        }}
+        onClose={() => setCardForgeOpen(false)}
+      />
+
       <OptionsModal
         isOpen={optionsOpen}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
         onClose={() => setOptionsOpen(false)}
-        onOpenCreateCard={() => {
+        onOpenCardForge={() => {
           setOptionsOpen(false);
-          setScreen('create-card');
+          setCardForgeOpen(true);
         }}
         onOpenLibraries={() => {
           setOptionsOpen(false);
           setScreen('libraries');
         }}
+        battleMode={screen === 'battle' || screen === 'battle-grid'}
       />
     </>
   );

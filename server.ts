@@ -97,6 +97,58 @@ async function startServer() {
     }
   });
 
+  app.post('/api/generate-text', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+        res.status(400).json({
+          error:
+            'GEMINI_API_KEY is not configured. Add your Gemini API key in Settings > Secrets to enable AI card forging.',
+        });
+        return;
+      }
+
+      const { system, prompt } = req.body as { system?: string; prompt?: unknown };
+      if (!prompt || typeof prompt !== 'string' || prompt.trim().length < 4) {
+        res.status(400).json({ error: 'A prompt is required for AI generation.' });
+        return;
+      }
+      const safeSystem =
+        typeof system === 'string' && system.trim().length > 0 ? system.trim() : undefined;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: prompt.trim(),
+        config: {
+          ...(safeSystem ? { systemInstruction: safeSystem } : {}),
+          responseMimeType: 'application/json',
+          temperature: 0.95,
+        },
+      });
+
+      const text = response.text ?? '';
+      if (!text.trim()) {
+        res.status(502).json({ error: 'Gemini returned an empty response. Please try again.' });
+        return;
+      }
+
+      res.json({ text });
+    } catch (err: unknown) {
+      const rawMessage =
+        err instanceof Error ? err.message : 'Failed to generate text via Gemini API.';
+      const isQuota =
+        rawMessage.includes('429') ||
+        rawMessage.includes('RESOURCE_EXHAUSTED') ||
+        rawMessage.toLowerCase().includes('quota');
+      const isAuth = rawMessage.includes('403') || rawMessage.includes('API_KEY');
+      const status = isQuota ? 429 : isAuth ? 403 : 500;
+      const friendlyMessage = isQuota
+        ? 'Gemini text generation quota is currently unavailable on this key. Try again shortly or fill the card in manually.'
+        : rawMessage;
+      res.status(status).json({ error: friendlyMessage });
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },

@@ -311,9 +311,6 @@ export const GameCard: React.FC<GameCardProps> = ({
                     {card.power}
                   </span>
                 </div>
-                <span className="mt-0.5 px-1.5 py-[1px] rounded bg-[#141110]/90 border border-amber-500/40 text-[8px] font-mono-nums text-amber-200/90 leading-tight">
-                  0-100
-                </span>
               </div>
             </div>
 

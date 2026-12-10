@@ -31,7 +31,9 @@ export type ArtPresetKey =
   | 'void-reaper'
   | 'iron-colossus'
   | 'frost-wraith'
-  | 'blood-knight';
+  | 'blood-knight'
+  | 'oracle-wyrm'
+  | 'abyssal-oracle';
 
 export type SkillVfxType =
   | 'flame'
@@ -84,6 +86,8 @@ export interface CardData {
   artKey: ArtPresetKey;
   customArtUrl?: string;
   sockets: PowerSocketId[]; // Up to 5
+  /** When summoned, draw this many cards from your deck into your hand. */
+  drawOnSummon?: number;
   isCustom?: boolean;
   createdAt?: number;
 }
@@ -131,14 +135,17 @@ export type AppScreen =
   | 'deck-edit'
   | 'battle-deck-edit'
   | 'create-card'
+  | 'battle-card-forge'
   | 'libraries';
 
 export interface GameSettings {
   soundVolume: number; // 0 - 100, default 70
   ambientEnabled: boolean; // default true
   adminActivated: boolean;
-  /** How hovering a hand card behaves: show the big card preview or enlarge the card by 30%. */
+  /** How hovering a hand card behaves: show the big card preview or enlarge the card. */
   handPreviewMode: 'preview' | 'enlarge';
+  /** Scale multiplier for hand card enlarge mode. Default 1.3 (30% larger). Range 1.0 to 2.0. */
+  handEnlargeScale: number;
   /** Fade-in duration (ms) for the hand card preview. */
   handPreviewFadeInMs: number;
   /** Fade-out duration (ms) for the hand card preview. */
@@ -155,6 +162,24 @@ export interface GameSettings {
   fieldPreviewAppearMs: number;
   /** Delay (ms) after leaving a field card/preview before it starts disappearing. Default 500. */
   fieldPreviewDisappearMs: number;
+  /** Total flight time (ms) of the card draw animation from deck to hand. Default 2800. */
+  cardDrawSpeedMs: number;
+  /** How long (ms) the hand takes to spread aside and make room for a drawn card. Default 2600. */
+  handSpreadSpeedMs: number;
+  /** Scale multiplier for monster slot cards. Default 1.0. Range 0.6 to 1.5. */
+  monsterSlotScale: number;
+  /** Scale multiplier for hero slot cards. Default 1.0. Range 0.6 to 1.5. */
+  heroSlotScale: number;
+  /** Scale multiplier for hand cards. Default 1.0. Range 0.6 to 1.5. */
+  handCardScale: number;
+  /** Scale multiplier for deck piles. Default 1.0. Range 0.6 to 1.5. */
+  deckScale: number;
+  /** Scale multiplier for graveyard piles. Default 1.0. Range 0.6 to 1.5. */
+  graveyardScale: number;
+  /** Scale multiplier for slot gap spacing. Default 1.0. Range 0.5 to 2.0. */
+  slotGapScale: number;
+  /** Open/closed state of each collapsible Options block, saved by block id. */
+  optionsSectionsOpen: Record<string, boolean>;
 }
 
 export interface BattleStatsSnapshot {

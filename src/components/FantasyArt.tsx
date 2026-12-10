@@ -21,6 +21,8 @@ export const ART_PRESET_OPTIONS: { key: ArtPresetKey; label: string }[] = [
   { key: 'iron-colossus', label: 'Iron Colossus (AI Portrait)' },
   { key: 'frost-wraith', label: 'Frost Wraith (AI Portrait)' },
   { key: 'blood-knight', label: 'Blood Knight (AI Portrait)' },
+  { key: 'oracle-wyrm', label: 'Oracle Wyrm (AI Portrait)' },
+  { key: 'abyssal-oracle', label: 'Abyssal Oracle (AI Portrait)' },
 ];
 
 const FALLBACK_PAINTED_VARIANT: Record<
@@ -54,6 +56,14 @@ const FALLBACK_PAINTED_VARIANT: Record<
   'blood-knight': {
     src: BUNDLED_CARD_ART['solar-valkyrie']!,
     filter: 'hue-rotate(-45deg) saturate(1.35) contrast(1.1) brightness(0.9)',
+  },
+  'oracle-wyrm': {
+    src: BUNDLED_CARD_ART['ember-drake']!,
+    filter: 'hue-rotate(155deg) saturate(1.2) brightness(1.02)',
+  },
+  'abyssal-oracle': {
+    src: BUNDLED_CARD_ART['solar-valkyrie']!,
+    filter: 'hue-rotate(118deg) saturate(1.15) brightness(0.95) contrast(1.08)',
   },
 };
 

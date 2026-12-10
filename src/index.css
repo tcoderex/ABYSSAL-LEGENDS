@@ -435,7 +435,8 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
 }
 
 .animate-draw-flash {
-  animation: drawBorderFlash 2800ms ease-in-out;
+  /* --draw-speed is set inline from the SPEED DRAW CARD option */
+  animation: drawBorderFlash var(--draw-speed, 2800ms) ease-in-out;
 }
 
 @keyframes drawRevealFlip {
@@ -445,7 +446,8 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
 }
 
 .animate-draw-flip {
-  animation: drawRevealFlip 1600ms cubic-bezier(0.3, 0.7, 0.3, 1) 500ms both;
+  animation: drawRevealFlip calc(var(--draw-speed, 2800ms) * 0.57) cubic-bezier(0.3, 0.7, 0.3, 1)
+    calc(var(--draw-speed, 2800ms) * 0.18) both;
 }
 
 @keyframes drawLandPulse {
@@ -460,6 +462,15 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
 
 .animate-draw-land {
   animation: drawLandPulse 560ms ease-out;
+}
+
+/* Hand card wrapper: instant fan positioning (no transition).
+   Transition only applies when .hand-card-wrapper--hovered class is present (added via JS on hover). */
+.hand-card-wrapper {
+  /* No base transition - fan position applies instantly on render/re-render */
+}
+.hand-card-wrapper.hand-card-wrapper--hovered {
+  transition: transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* While a card is grabbed/held, the cursor disappears (card sits centered under the hand) */
@@ -559,18 +570,17 @@ body.abyssal-card-grabbing * {
   .animate-summon-puff,
   .animate-torch-flicker,
   .animate-graveyard-soul,
-  .animate-deck-draw,
   .animate-selected-glow,
   .summon-portal-ring,
   .summon-portal-spin,
   .summon-beam,
   .summon-shockwave,
-  .summon-spark,
-  .animate-draw-flash,
-  .animate-draw-flip,
-  .animate-draw-land {
+  .summon-spark {
     animation: none !important;
   }
+  /* Note: .animate-deck-draw / .animate-draw-flash / .animate-draw-flip /
+     .animate-draw-land are intentionally NOT suppressed — the draw animation
+     is core gameplay feedback. */
 }
 
 /* Subtle custom dark scrollbar */

@@ -180,10 +180,10 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
           </button>
           <div className="min-w-0">
             <h1 className="font-display text-lg sm:text-2xl font-bold tracking-wider text-[#f3cf88] truncate">
-              CREATE CARD (ADMIN FORGE)
+              DUEL CARD FORGE - CREATE CUSTOM CARD
             </h1>
             <p className="text-[11px] sm:text-xs text-[#b5a58d]">
-              Forge a custom hero or monster with up to 5 power-up sockets
+              MODE: DUEL (3-HERO ROSTER) · Up to 5 power-up sockets
             </p>
           </div>
         </div>

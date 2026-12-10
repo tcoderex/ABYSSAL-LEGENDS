@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Heart, Home, LogOut, Play, RotateCcw, Skull, Swords, Trophy, X } from 'lucide-react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Heart, Home, LogOut, Play, RotateCcw, Skull, Swords, Trophy, X, Settings } from 'lucide-react';
 import type {
   BattleGridSnapshot,
   CardData,
@@ -44,6 +44,7 @@ interface TacticalBattleViewProps {
   cachedArtMap: Record<string, string>;
   settings: GameSettings;
   onExitToMenu: () => void;
+  onOpenSettings: () => void;
   onGameStateChange: (state: 'playing' | 'paused' | 'gameover') => void;
 }
 
@@ -59,6 +60,18 @@ interface HoverPreviewTarget {
 }
 
 const QUICK_SUMMON_PRIORITY = [3, 5, 2, 6, 1, 7, 0, 8, 4];
+
+/** Fan angle (deg) and vertical lift (px) of a hand card for a given hand size. */
+function handFanPose(index: number, count: number) {
+  const mid = (count - 1) / 2;
+  // Wider fan angle when few cards, tighter when the hand is full.
+  const spread = count <= 4 ? 4.2 : count <= 7 ? 3.4 : 2.7;
+  const rise = count <= 4 ? 4 : count <= 7 ? 3.5 : 2.8;
+  return {
+    deg: (index - mid) * spread,
+    lift: Math.abs(index - mid) * rise,
+  };
+}
 
 function mapElementToVfx(element: CardData['element']): SkillVfxType {
   switch (element) {
@@ -113,6 +126,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   cachedArtMap,
   settings,
   onExitToMenu,
+  onOpenSettings,
   onGameStateChange,
 }) => {
   const [grid, setGrid] = useState<BattleGridState>(() =>
@@ -147,7 +161,16 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewTarget | null>(null);
   const [hoverPreviewVisible, setHoverPreviewVisible] = useState(false);
   const [hoveredHandIdx, setHoveredHandIdx] = useState<number | null>(null);
-  const [drawFlight, setDrawFlight] = useState<{ card: CardData; key: string } | null>(null);
+  // Sequential draw flight: multi-card draws (e.g. draw 3) fly one card at a
+  // time, landing on hand slots 0, 1, 2 ... so each arrival gets its own arc.
+  const [drawFlight, setDrawFlight] = useState<{
+    card: CardData;
+    key: string;
+    /** Hand slot this card lands on (and the number already revealed). */
+    idx: number;
+    /** Total cards being drawn in this batch. */
+    total: number;
+  } | null>(null);
   const [landedHandIdx, setLandedHandIdx] = useState<number | null>(null);
   const [summonFx, setSummonFx] = useState<{
     key: string;
@@ -160,7 +183,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   } | null>(null);
   const drawFlightRef = useRef<HTMLDivElement | null>(null);
   const handRef = useRef<HTMLDivElement | null>(null);
-  const prevHandLenRef = useRef<number | null>(null);
+  /** Previous player hand, used to find cards that are genuinely new. */
+  const prevHandRef = useRef<CardData[] | null>(null);
+  /** Cards in the current draw batch, index 0 landing first. */
+  const drawBatchRef = useRef<CardData[]>([]);
   const [inspectedCardPreview, setInspectedCardPreview] = useState<{
     key: string;
     card: CardData;
@@ -168,6 +194,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     maxHealth: number;
     attack: number;
     label: string;
+    rect: { left: number; top: number; width: number; height: number };
   } | null>(null);
   const [hitSlot, setHitSlot] = useState<{ side: 'player' | 'enemy'; slot: number } | null>(null);
   const [attackingSlot, setAttackingSlot] = useState<{ side: 'player' | 'enemy'; slot: number } | null>(null);
@@ -192,6 +219,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const timeoutsRef = useRef<number[]>([]);
   const hoverOpenTimerRef = useRef<number | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
+  const activeHoverKeyRef = useRef<string | null>(null);
   const uidCounterRef = useRef(1);
   const prevPileCountsRef = useRef({
     pDeck: grid.playerDeck.length,
@@ -241,45 +269,135 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     return id;
   };
 
-  // Detect a single card draw and launch the arc flight from deck to hand.
-  useEffect(() => {
-    const len = grid.playerHand.length;
-    const prevLen = prevHandLenRef.current;
-    prevHandLenRef.current = len;
-    if (prevLen === null || len !== prevLen + 1) return;
-    const card = grid.playerHand[0];
-    if (!card) return;
+  // Make-room slide for the fanned hand. The hand is centered and its card
+  // overlap tightens as it fills up, so a drawn card shifts every remaining
+  // card by a different amount. Each card is flipped from the layout position it
+  // used to occupy to its new one (x, fan height and fan tilt), which keeps the
+  // fan from jumping sideways and parts it slowly for the incoming card.
+  const handLayoutRef = useRef<{ cards: CardData[]; lefts: number[] } | null>(null);
+  const suppressHandSlideRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const hand = handRef.current;
+    if (!hand) return;
+    const wrappers = Array.from(hand.children) as HTMLElement[];
+    const cards = grid.playerHand;
+    // offsetLeft is the layout position: unaffected by hover transforms and by
+    // the slide animation itself, unlike getBoundingClientRect.
+    const lefts = wrappers.map((el) => el.offsetLeft);
+    const prev = handLayoutRef.current;
+    handLayoutRef.current = { cards, lefts };
+
+    if (!prev || prev.cards === cards) {
+      // No hand change: a suppression left over from a re-deal is now stale.
+      suppressHandSlideRef.current = false;
+      return;
+    }
+    if (suppressHandSlideRef.current) {
+      suppressHandSlideRef.current = false;
+      return;
+    }
+
+    // Match each surviving card to the slot it occupied before the change.
+    const used = new Array(prev.cards.length).fill(false);
+    const previousLefts = cards.map((card) => {
+      const oldIdx = prev.cards.findIndex((oldCard, k) => !used[k] && oldCard === card);
+      if (oldIdx === -1) return null;
+      used[oldIdx] = true;
+      return { left: prev.lefts[oldIdx] ?? null, index: oldIdx };
+    });
+
+    const added = cards.length > prev.cards.length;
+    // Draw spreads are paced by the HAND SPREAD SPEED option, so the fan parts
+    // slowly while the card travels instead of snapping sideways. Cards leaving
+    // the hand (summon) close the gap quickly.
+    const slideMs = added ? settings.handSpreadSpeedMs : 340;
+    const easing = added ? 'cubic-bezier(0.4, 0, 0.2, 1)' : 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+    wrappers.forEach((el, idx) => {
+      const previous = previousLefts[idx];
+      // Brand-new card: it flies in from the deck on its own, so leave it alone.
+      if (!previous || previous.left === null) return;
+      const dx = previous.left - lefts[idx];
+      const oldPose = handFanPose(previous.index, prev.cards.length);
+      const newPose = handFanPose(idx, cards.length);
+      const dy = oldPose.lift - newPose.lift;
+      const dRot = oldPose.deg - newPose.deg;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(dRot) < 0.2) return;
+      // The individual translate/rotate properties compose with the card's own
+      // transform, so hover lift and selection styling keep working mid-slide.
+      el.animate(
+        [
+          { translate: `${dx}px ${dy}px`, rotate: `${dRot}deg` },
+          { translate: '0px 0px', rotate: '0deg' },
+        ],
+        { duration: slideMs, easing, fill: 'backwards' }
+      );
+    });
+  });
+
+  // Detect a draw and launch the arc flight from deck to hand. Multi-draw
+  // effects (for example ABYSSAL ORACLE drawing 3) queue one flight per card.
+  // Length alone is not enough: a summon removes the played card and draws in
+  // the same update, so compare card identities and take the brand-new prefix
+  // (draws are prepended to the hand).
+  // Layout timing: the new cards must be hidden in the same paint that adds
+  // them, otherwise they flash in the hand before the flight takes over.
+  useLayoutEffect(() => {
+    const hand = grid.playerHand;
+    const prevHand = prevHandRef.current;
+    prevHandRef.current = hand;
+    if (!prevHand) return;
+    const prevSet = new Set(prevHand);
+    const batch: CardData[] = [];
+    for (const card of hand) {
+      if (prevSet.has(card)) break;
+      batch.push(card);
+    }
+    if (batch.length === 0) return;
+    drawBatchRef.current = batch;
     setHoveredHandIdx(null);
-    setDrawFlight({ card, key: `draw-${Date.now()}-${len}` });
+    setDrawFlight({ card: batch[0], key: `draw-${Date.now()}-0`, idx: 0, total: batch.length });
   }, [grid.playerHand]);
 
   // Animate the flying card along a quadratic arc into the player's hand.
   useEffect(() => {
     if (!drawFlight) return;
     
-    // Wait for DOM to be ready after React render
+    let animationCancelled = false;
+    let retryCount = 0;
+    const MAX_RETRIES = 10; // ~160ms max wait
+
+    // Wait for DOM to be ready after React render, with retries
     const runAnimation = () => {
+      if (animationCancelled) return;
+      
       const el = drawFlightRef.current;
       const handEl = handRef.current;
       const deckEl = document.querySelector(
         '[data-testid="player-deck"]'
       ) as HTMLElement | null;
+      
+      // If refs aren't ready yet, retry on next frame (up to MAX_RETRIES)
       if (!el || !handEl) {
-        setDrawFlight(null);
+        retryCount++;
+        if (retryCount <= MAX_RETRIES) {
+          requestAnimationFrame(runAnimation);
+        } else {
+          console.warn('[DrawAnimation] Refs not ready after retries, cancelling');
+          setDrawFlight(null);
+        }
         return;
       }
 
-      const reduceMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reduceMotion) {
-        setDrawFlight(null);
-        setLandedHandIdx(0);
-        return;
-      }
+      // The draw sequence is exempt from reduced-motion: it is core feedback
+      // (what card you drew and that it came from your deck), so it always plays.
 
-      // Destination: your FIRST (leftmost) hand card — where the newest draw lands.
-      const targetEl = (handEl.firstElementChild as HTMLElement | null) ?? handEl;
+      // Destination: the hand slot this card lands on (leftmost first).
+      const targetEl =
+        (handEl.children[drawFlight.idx] as HTMLElement | null) ??
+        (handEl.firstElementChild as HTMLElement | null) ??
+        handEl;
       const targetRect = targetEl.getBoundingClientRect();
       const ownRect = el.getBoundingClientRect();
       const handRect = handEl.getBoundingClientRect();
@@ -354,33 +472,56 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
       soundEngine.playCardDraw();
       const anim = el.animate(frames, {
-        duration: 2800,
+        duration: settings.cardDrawSpeedMs,
         easing: 'linear',
         fill: 'forwards',
       });
-      const landIdx = 0; // newest draw is the first (leftmost) hand card
+      const landIdx = drawFlight.idx;
+      const batchTotal = drawFlight.total;
       anim.onfinish = () => {
+        if (animationCancelled) return;
         soundEngine.playCardDrawSettle();
         vfxRef.current?.spawnShockwave(
           endX + ownRect.width / 2,
           endY + ownRect.height / 2,
           drawBeam.color
         );
-        setDrawFlight(null);
         setLandedHandIdx(landIdx);
+        // Chain the next card of a multi-draw after a short beat so each
+        // arrival reads as its own draw instead of a batch pop-in.
+        const nextIdx = landIdx + 1;
+        const nextCard = drawBatchRef.current[nextIdx];
+        if (nextIdx < batchTotal && nextCard) {
+          const id = window.setTimeout(() => {
+            if (animationCancelled) return;
+            setDrawFlight({
+              card: nextCard,
+              key: `draw-${Date.now()}-${nextIdx}`,
+              idx: nextIdx,
+              total: batchTotal,
+            });
+          }, 150);
+          timeoutsRef.current.push(id);
+        } else {
+          setDrawFlight(null);
+        }
       };
       return () => {
         anim.cancel();
       };
     };
 
-    // Delay animation to ensure DOM is ready
-    const raf1 = requestAnimationFrame(() => {
-      const raf2 = requestAnimationFrame(runAnimation);
-      timeoutsRef.current.push(raf2 as unknown as number);
-    });
-    timeoutsRef.current.push(raf1 as unknown as number);
-  }, [drawFlight]);
+    // Start the retry loop
+    const rafId = requestAnimationFrame(runAnimation);
+    timeoutsRef.current.push(rafId as unknown as number);
+
+    // Cleanup: cancel any pending retries and the animation
+    return () => {
+      animationCancelled = true;
+      // Note: we can't cancel the rAF directly, but the animationCancelled flag
+      // will prevent runAnimation from doing anything
+    };
+  }, [drawFlight, settings.cardDrawSpeedMs]);
 
   useEffect(() => {
     if (landedHandIdx === null) return;
@@ -466,11 +607,20 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (settings.handPreviewMode === 'enlarge' && target.source === 'hand') return;
 
     cancelHoverTimers();
+    activeHoverKeyRef.current = target.key ?? null;
     const r = anchorEl.getBoundingClientRect();
     const nextTarget: HoverPreviewTarget = {
       ...target,
       rect: { left: r.left, top: r.top, width: r.width, height: r.height },
     };
+
+    // If a preview is already open, swap target and keep it visible so switching
+    // between cards behaves like a clean hover-out, not a fade-out-then-back-in.
+    if (hoverPreview) {
+      setHoverPreview(nextTarget);
+      setHoverPreviewVisible(true);
+      return;
+    }
 
     // Appear delay comes from Options, detected by card source (hand vs field).
     const delay =
@@ -486,7 +636,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     }, delay);
   };
 
-  const scheduleHoverClose = () => {
+  const scheduleHoverClose = (leavingKey?: string) => {
+    // If the pointer has already moved onto another card, do not schedule a close
+    // for the card we are leaving; the new card keeps the preview alive.
+    const keyToCheck = leavingKey ?? hoverPreview?.key ?? null;
+    if (keyToCheck && activeHoverKeyRef.current && activeHoverKeyRef.current !== keyToCheck) {
+      return;
+    }
     if (hoverOpenTimerRef.current !== null) {
       clearTimeout(hoverOpenTimerRef.current);
       hoverOpenTimerRef.current = null;
@@ -510,6 +666,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     hoverCloseTimerRef.current = window.setTimeout(() => {
       setHoverPreviewVisible(false);
       hoverCloseTimerRef.current = window.setTimeout(() => {
+        activeHoverKeyRef.current = null;
         setHoverPreview(null);
         hoverCloseTimerRef.current = null;
       }, fadeOutMs);
@@ -518,6 +675,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
   const closeHoverImmediately = () => {
     cancelHoverTimers();
+    activeHoverKeyRef.current = null;
     setHoverPreviewVisible(false);
     setHoverPreview(null);
   };
@@ -591,6 +749,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setDragSource(null);
     setSelectedAttackerSlot(null);
     setHitSlot(null);
+    // A fresh match re-deals the whole hand: do not slide it like a draw.
+    suppressHandSlideRef.current = true;
     setCombatLog('Drag cards across fields, right-click to preview.');
   };
 
@@ -646,6 +806,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
     soundEngine.playCardSlam();
     closeHoverImmediately();
+    setHoveredHandIdx(null); // Clear hover so remaining cards don't animate on fan rearrange
     setGrid(res.nextState);
     setSelectedHandIdx(null);
     setDragSource(null);
@@ -667,6 +828,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       );
     } else {
       setCombatLog(`${card.name} deployed to Slot ${slotIndex + 1}.`);
+    }
+
+    if (res.drawn > 0) {
+      setCombatLog(
+        (prev) => `${prev} · Drew ${res.drawn} card${res.drawn === 1 ? '' : 's'}!`
+      );
     }
 
     scheduleTimeout(() => {
@@ -842,10 +1009,17 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     maxHealth: number;
     attack: number;
     label: string;
+    rect?: { left: number; top: number; width: number; height: number };
   }) => {
     closeHoverImmediately();
     soundEngine.playCardOverlay();
-    setInspectedCardPreview(params);
+    const rect = params.rect ?? {
+      left: window.innerWidth / 2 - 120,
+      top: window.innerHeight / 2 - 170,
+      width: 240,
+      height: 340,
+    };
+    setInspectedCardPreview({ ...params, rect });
   };
 
   const beginHandDrag = (
@@ -959,6 +1133,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (phase !== 'player' || isPaused || resultSnapshot) return;
     soundEngine.playClick();
     closeHoverImmediately();
+    setHoveredHandIdx(null); // Clear hover so draw animation doesn't trigger transition on fan rearrange
     setSelectedHandIdx(null);
     setDragSource(null);
     setSelectedAttackerSlot(null);
@@ -1082,12 +1257,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const canMoveBoard = phase === 'player' && isDraggingBoard && !isPaused;
   const zoomPos = hoverPreview ? computeZoomPreviewPosition(hoverPreview) : null;
 
+  // Calculate slot gap based on settings
+  const baseGap = settings.slotGapScale || 1.0;
+  const slotGapValue = baseGap <= 1.0 
+    ? `${(baseGap * 1.5).toFixed(1)}rem` // 0.5-1.0 range
+    : `${(1.5 + (baseGap - 1.0) * 1.0).toFixed(1)}rem`; // 1.0-2.0 range
+
   return (
-    <div
-      className={`relative h-[100dvh] w-full overflow-hidden flex flex-col justify-between bg-[#0c0e13] ${
-        arenaShake ? 'animate-arena-shake' : ''
-      }`}
-    >
+    <div className="relative h-[100dvh] w-full overflow-hidden flex flex-col justify-between bg-[#0c0e13]">
       {/* Underground Cavern Battlefield Backdrop */}
       <img
         src={arenaBgSrc}
@@ -1124,7 +1301,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       <BattleVfxCanvas ref={vfxRef} />
 
       {/* Discreet Top-Right Return-To-Menu Edge Hot-Zone (auto-shows/hides on hover) */}
-      <div className="fixed top-0 right-0 w-12 h-12 z-50 flex items-start justify-end p-1.5 group">
+      <div className="fixed top-0 right-0 w-12 h-16 z-50 flex flex-col items-end justify-start p-1.5 gap-1.5">
         <button
           type="button"
           tabIndex={-1}
@@ -1135,9 +1312,23 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           }}
           aria-label="Return to Main Menu"
           title="Return to Main Menu (Esc for Pause)"
-          className="w-7 h-7 rounded-md flex items-center justify-center bg-[#1c1612]/90 border border-[#8a6a3e]/85 text-[#e7cf9e] opacity-25 md:opacity-15 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 cursor-pointer shadow-lg"
+          className="w-7 h-7 rounded-md flex items-center justify-center bg-[#1c1612]/90 border border-[#8a6a3e]/85 text-[#e7cf9e] opacity-25 md:opacity-15 hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 cursor-pointer shadow-lg"
         >
           <LogOut className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            soundEngine.playClick();
+            onOpenSettings();
+          }}
+          aria-label="Open Settings"
+          title="Open Settings"
+          className="w-7 h-7 rounded-md flex items-center justify-center bg-[#1c1612]/90 border border-[#8a6a3e]/85 text-[#e7cf9e] opacity-25 md:opacity-15 hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 cursor-pointer shadow-lg"
+        >
+          <Settings className="w-3.5 h-3.5" />
         </button>
       </div>
 
@@ -1149,6 +1340,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             count={grid.enemyDeck.length}
             cachedArtMap={cachedArtMap}
             pulse={deckPulse.enemy}
+            scale={settings.deckScale}
           />
         </div>
         <div className="md:hidden px-2 py-1 rounded bg-[#181310]/90 border border-[#d18a3f]/75 text-[10px] font-display font-bold text-[#f3ead8] font-mono-nums whitespace-nowrap shrink-0 mt-1">
@@ -1194,6 +1386,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             cachedArtMap={cachedArtMap}
             pulse={graveyardPulse.enemy}
             onClick={() => setInspectGraveyard('enemy')}
+            scale={settings.graveyardScale}
           />
         </div>
         <button
@@ -1210,7 +1403,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       </header>
 
       {/* MIDDLE: MIRRORED 9-SLOT ARENA + CENTER CARVED STONE BATTLEFIELD DIVIDER */}
-      <main className="relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center px-1 sm:px-3 py-0.5 [perspective:1400px]">
+      <main className={`relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center px-1 sm:px-3 py-0.5 [perspective:1400px] ${arenaShake ? 'animate-arena-shake' : ''}`}>
         <div
           ref={arenaScrollRef}
           className="w-full overflow-x-auto lg:overflow-visible no-scrollbar px-2 lg:px-0 py-4 sm:py-3 flex lg:justify-center lg:[transform:rotateX(5deg)] [transform-style:preserve-3d]"
@@ -1219,7 +1412,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           {/* ENEMY ROW (9 SLOTS) */}
           <div
             data-testid="enemy-board-row"
-            className="flex items-center justify-center gap-1.5 sm:gap-2 md:gap-2.5 lg:gap-3 xl:gap-3.5 2xl:gap-4 [transform-style:preserve-3d]"
+            className="flex items-center justify-center [transform-style:preserve-3d]"
+            style={{ gap: slotGapValue }}
             aria-label="Enemy 9-Slot Battlefield Row"
           >
             {grid.enemyBoard.map((unit, idx) =>
@@ -1253,7 +1447,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   onToggleEffect={() => toggleEffectKey(unit.uid)}
                   onClick={() => handleEnemyBoardCardClick(idx)}
                   onDropCard={(e) => handleDropOnEnemyCard(idx, e)}
-                  onContextMenu={() =>
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                     openRightClickPreview({
                       key: unit.uid,
                       card: unit.card,
@@ -1261,8 +1457,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                       maxHealth: unit.maxHealth,
                       attack: unit.attack,
                       label: `ENEMY FIELD · SLOT ${idx + 1}`,
-                    })
-                  }
+                      rect,
+                    });
+                  }}
                   onMouseDown={closeHoverImmediately}
                   onHoverStart={(el) =>
                     openHoverPreview(
@@ -1278,7 +1475,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                       el
                     )
                   }
-                  onHoverEnd={scheduleHoverClose}
+                                     onHoverEnd={() => scheduleHoverClose(unit.uid)}
+                  cardScale={idx === 4 ? settings.heroSlotScale : settings.monsterSlotScale}
                   tileRef={(el) => {
                     enemySlotRefs.current[idx] = el;
                   }}
@@ -1350,7 +1548,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           {/* PLAYER ROW (9 SLOTS) */}
           <div
             data-testid="player-board-row"
-            className="flex items-center justify-center gap-1.5 sm:gap-2 md:gap-2.5 lg:gap-3 xl:gap-3.5 2xl:gap-4 [transform-style:preserve-3d]"
+            className="flex items-center justify-center [transform-style:preserve-3d]"
+            style={{ gap: slotGapValue }}
             aria-label="Player 9-Slot Battlefield Row"
           >
             {grid.playerBoard.map((unit, idx) =>
@@ -1405,7 +1604,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     setDragSource(null);
                   }}
                   onDropCard={(e) => handleDropOnPlayerSlot(idx, e)}
-                  onContextMenu={() =>
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                     openRightClickPreview({
                       key: unit.uid,
                       card: unit.card,
@@ -1413,8 +1614,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                       maxHealth: unit.maxHealth,
                       attack: unit.attack,
                       label: `PLAYER FIELD · SLOT ${idx + 1}`,
-                    })
-                  }
+                      rect,
+                    });
+                  }}
                   animState={
                     hitSlot?.side === 'player' && hitSlot.slot === idx
                       ? 'hit'
@@ -1440,7 +1642,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                       el
                     )
                   }
-                  onHoverEnd={scheduleHoverClose}
+                                     onHoverEnd={() => scheduleHoverClose(unit.uid)}
+                  cardScale={idx === 4 ? settings.heroSlotScale : settings.monsterSlotScale}
                   tileRef={(el) => {
                     playerSlotRefs.current[idx] = el;
                   }}
@@ -1480,7 +1683,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       </main>
 
       {/* BOTTOM ROW: PLAYER DECK | FANNED PLAYER HAND | TURN CONTROLS + PLAYER GRAVEYARD */}
-      <footer className="relative z-30 pb-2 sm:pb-2.5 px-2.5 sm:px-6 flex flex-col md:flex-row md:items-end justify-between gap-1.5 md:gap-3 shrink-0">
+      {/* The three footer zones sit in equal side columns so the hand is always
+          centered: changing status text or button labels can never resize the
+          hand's column and nudge the fanned cards. */}
+      <footer className="relative z-30 pb-2 sm:pb-2.5 px-2.5 sm:px-6 flex flex-col md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-end gap-1.5 md:gap-3 shrink-0">
         {/* Mobile Compact Status & End-Turn Bar */}
         <div className="flex md:hidden items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-1.5 text-[10px] font-display font-bold text-[#dfd0b4] font-mono-nums">
@@ -1515,8 +1721,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         </div>
 
         {/* Desktop Bottom-Left: Player Deck + Subtle Non-Blocking Status Hint */}
-        <div className="hidden md:flex flex-col items-start gap-1.5">
-          <div className="pointer-events-none px-2.5 py-0.5 rounded bg-[#14100e]/85 border border-[#5e4a31]/80 text-[10px] font-medium text-[#dfd0b4] max-w-[270px] truncate shadow">
+        <div className="hidden md:flex flex-col items-start gap-1.5 min-w-0">
+          <div className="pointer-events-none w-full max-w-[270px] px-2.5 py-0.5 rounded bg-[#14100e]/85 border border-[#5e4a31]/80 text-[10px] font-medium text-[#dfd0b4] truncate shadow">
             {combatLog}
           </div>
           <DeckPileWidget
@@ -1524,6 +1730,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             count={grid.playerDeck.length}
             cachedArtMap={cachedArtMap}
             pulse={deckPulse.player}
+            scale={settings.deckScale}
           />
         </div>
 
@@ -1531,15 +1738,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         <div
           ref={handRef}
           data-testid="player-hand"
-          className="w-full md:w-auto flex-1 flex items-end justify-center pb-0.5 min-w-0 overflow-x-auto md:overflow-visible no-scrollbar px-1 md:px-0"
+          className="w-full md:w-auto flex items-end justify-center pb-0.5 min-w-0 overflow-x-auto md:overflow-visible no-scrollbar px-1 md:px-0"
           aria-label={`Player Hand (${grid.playerHand.length} cards)`}
         >
           {grid.playerHand.map((card, idx) => {
             const handCount = grid.playerHand.length;
-            const mid = (handCount - 1) / 2;
-            // Wider fan angle when few cards, tighter when the hand is full.
-            const deg = (idx - mid) * (handCount <= 4 ? 4.2 : handCount <= 7 ? 3.4 : 2.7);
-            const lift = Math.abs(idx - mid) * (handCount <= 4 ? 4 : handCount <= 7 ? 3.5 : 2.8);
+            const { deg, lift } = handFanPose(idx, handCount);
             // Balanced overlap: no crowding for small hands, progressive overlap for large ones.
             const cardOverlap =
               handCount <= 4
@@ -1553,7 +1757,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               grid.summonsRemaining > 0 &&
               !isPaused &&
               !resultSnapshot;
-            const isHovered = hoveredHandIdx === idx;
+            // Hover styling only during the player's own phase: a stale or resting
+            // hover during the enemy turn must never apply the transition class,
+            // otherwise any hand re-layout (e.g. the end-of-turn draw) slides cards.
+            const isHovered = phase === 'player' && hoveredHandIdx === idx;
             const enlargeMode = settings.handPreviewMode === 'enlarge';
 
             return (
@@ -1562,16 +1769,24 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 data-hand-idx={idx}
                 onMouseDown={(e) => beginHandDrag(e, idx, card)}
                 onDragStartCapture={(e) => e.preventDefault()}
-                className={`shrink-0 ${
-                  isHovered ? 'z-50 drop-shadow-[0_18px_26px_rgba(0,0,0,0.82)]' : 'hover:z-30'
+                className={`shrink-0 hand-card-wrapper ${
+                  isHovered ? 'z-50 drop-shadow-[0_18px_26px_rgba(0,0,0,0.82)] hand-card-wrapper--hovered' : 'hover:z-30'
                 } ${landedHandIdx === idx ? 'animate-draw-land' : ''}`}
                 style={{
                   marginLeft: idx === 0 ? 0 : cardOverlap,
                   transform: isHovered
                     ? `translateY(-18px) rotate(0deg) scale(${enlargeMode ? 1.02 : 1.14})`
                     : `translateY(${lift}px) rotate(${deg}deg)`,
-                  transition: 'transform 210ms cubic-bezier(0.22, 1, 0.36, 1)',
                   transformOrigin: 'bottom center',
+                  // Hearthstone-style draw: while a card flies in from the
+                  // deck, its hand slot stays reserved (layout intact) but
+                  // invisible — the card "exists" only as the flying clone and
+                  // is revealed the instant it lands. For a multi-draw, each
+                  // not-yet-landed slot stays hidden until its own flight ends.
+                  visibility:
+                    drawFlight && idx >= drawFlight.idx && idx < drawFlight.total
+                      ? 'hidden'
+                      : undefined,
                 }}
               >
                 <BattleCardTile
@@ -1601,7 +1816,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   onDragEnd={() => {
                     setDragSource(null);
                   }}
-                  onContextMenu={() =>
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                     openRightClickPreview({
                       key: hKey,
                       card,
@@ -1609,8 +1826,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                       maxHealth: card.health,
                       attack: card.attack,
                       label: 'PLAYER HAND',
-                    })
-                  }
+                      rect,
+                    });
+                  }}
                   onMouseDown={() => {
                     setHoveredHandIdx(null);
                     closeHoverImmediately();
@@ -1641,9 +1859,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   }}
                   onHoverEnd={() => {
                     setHoveredHandIdx((cur) => (cur === idx ? null : cur));
-                    scheduleHoverClose();
+                    scheduleHoverClose(hKey);
                   }}
                   enlargeOnHover={settings.handPreviewMode === 'enlarge'}
+                  enlargeScale={settings.handEnlargeScale}
+                  cardScale={settings.handCardScale}
                   ariaLabel={`Hand card ${card.name} (${card.attack} Attack, ${card.health} Health)`}
                 />
               </div>
@@ -1652,7 +1872,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         </div>
 
         {/* Desktop Bottom-Right: Summons + End Turn Action Dock & Player Graveyard */}
-        <div className="hidden md:flex flex-col items-end gap-1.5">
+        <div className="hidden md:flex flex-col items-end gap-1.5 min-w-0">
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 rounded bg-[#171210]/90 border border-[#6e5638]/85 text-[10px] font-mono-nums font-bold text-amber-300 whitespace-nowrap">
               Summons: {grid.summonsRemaining}/2
@@ -1672,6 +1892,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             cachedArtMap={cachedArtMap}
             pulse={graveyardPulse.player}
             onClick={() => setInspectGraveyard('player')}
+            scale={settings.graveyardScale}
           />
         </div>
       </footer>
@@ -1698,6 +1919,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             cachedArtMap={cachedArtMap}
             variant="hand"
             isPlayable
+            cardScale={settings.handCardScale}
           />
         </div>
       )}
@@ -1721,9 +1943,56 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               e.clientX <= r.left + r.width &&
               e.clientY >= r.top &&
               e.clientY <= r.top + r.height;
-            if (!insideCard) scheduleHoverClose();
+            if (!insideCard) scheduleHoverClose(hoverPreview?.key);
           }}
           onClick={handleZoomCardBodyClick}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            openRightClickPreview({
+              key: hoverPreview.key,
+              card: hoverPreview.card,
+              currentHealth: hoverPreview.currentHealth,
+              maxHealth: hoverPreview.maxHealth,
+              attack: hoverPreview.attack,
+              label: hoverPreview.source === 'hand' ? 'PLAYER HAND' : 
+                     hoverPreview.source === 'player-board' ? `PLAYER FIELD · SLOT ${hoverPreview.index + 1}` :
+                     `ENEMY FIELD · SLOT ${hoverPreview.index + 1}`,
+              rect,
+            });
+          }}
+          onMouseDown={(e) => {
+            // Start drag from preview for hand cards
+            if (hoverPreview.source === 'hand' && e.button === 0) {
+              if (phase !== 'player' || isPaused || resultSnapshot) return;
+              if (grid.summonsRemaining <= 0) return;
+              const card = grid.playerHand[hoverPreview.index];
+              if (!card) return;
+              beginHandDrag(e, hoverPreview.index, card);
+            }
+          }}
+          draggable={hoverPreview.source === 'hand' && phase === 'player' && grid.summonsRemaining > 0 && !isPaused && !resultSnapshot}
+          onDragStart={(e) => {
+            if (hoverPreview.source !== 'hand') return;
+            closeHoverImmediately();
+            setHoveredHandIdx(null);
+            setSelectedAttackerSlot(null);
+            setDragSource({ type: 'hand', index: hoverPreview.index });
+            setSelectedHandIdx(hoverPreview.index);
+            e.dataTransfer.setData(
+              'application/x-abyssal-drag',
+              JSON.stringify({ type: 'hand', index: hoverPreview.index })
+            );
+            e.dataTransfer.setData('text/plain', String(hoverPreview.index));
+            e.dataTransfer.effectAllowed = 'move';
+            const card = grid.playerHand[hoverPreview.index];
+            if (card) {
+              setCombatLog(`Drop ${card.name} onto any open Slot (1–9)!`);
+            }
+          }}
+          onDragEnd={() => {
+            setDragSource(null);
+          }}
           style={{
             left: `${zoomPos.left}px`,
             top: `${zoomPos.top}px`,
@@ -1739,8 +2008,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 ? settings.handPreviewFadeOutMs
                 : settings.fieldPreviewFadeOutMs
             }ms ease`,
+            pointerEvents: 'auto',
           }}
-          className="fixed z-40 cursor-pointer drop-shadow-[0_18px_40px_rgba(0,0,0,0.95)]"
+          className={`fixed z-40 drop-shadow-[0_18px_40px_rgba(0,0,0,0.95)]${
+            hoverPreview?.source === 'hand' ? ' cursor-grab active:cursor-grabbing' : ''
+          }`}
         >
           <GameCard
             card={hoverPreview.card}
@@ -1763,12 +2035,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         <div
           ref={drawFlightRef}
           className="pointer-events-none fixed left-0 top-0 z-[60] animate-draw-flash [perspective:1050px]"
-          style={{ opacity: 0, willChange: 'transform, opacity' }}
+          style={
+            {
+              opacity: 0,
+              willChange: 'transform, opacity',
+              '--draw-speed': `${settings.cardDrawSpeedMs}ms`,
+            } as React.CSSProperties
+          }
         >
           <div className="relative animate-draw-flip [transform-style:preserve-3d]">
             {/* Front face (revealed mid-flight) */}
             <div style={{ backfaceVisibility: 'hidden' }}>
-              <BattleCardTile card={drawFlight.card} cachedArtMap={cachedArtMap} variant="hand" />
+              <BattleCardTile card={drawFlight.card} cachedArtMap={cachedArtMap} variant="hand" cardScale={settings.handCardScale} />
             </div>
             {/* Back face (shown leaving the deck) */}
             <div
@@ -2077,6 +2355,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                         card={c}
                         cachedArtMap={cachedArtMap}
                         variant="hand"
+                        cardScale={settings.handCardScale}
                       />
                     </div>
                   )
@@ -2087,145 +2366,59 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         </div>
       )}
 
-      {/* RIGHT-CLICK CARD PREVIEW MATCHING SCREENSHOT 2 */}
-      {inspectedCardPreview && (
-        <div
-          data-testid="right-click-card-preview"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Card Preview: ${inspectedCardPreview.card.name}`}
-          onClick={() => setInspectedCardPreview(null)}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            setInspectedCardPreview(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-transparent cursor-pointer pointer-events-auto"
-        >
+      {/* RIGHT-CLICK CARD PREVIEW — enlarged in place, following the source card */}
+      {inspectedCardPreview && (() => {
+        const r = inspectedCardPreview.rect;
+        const cardW = 228;
+        const cardH = 324;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const pad = 12;
+        const left = Math.max(pad, Math.min(vw - cardW - pad, r.left + r.width / 2 - cardW / 2));
+        const top = Math.max(pad, Math.min(vh - cardH - pad, r.top + r.height / 2 - cardH / 2));
+        return (
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-[250px] sm:w-[280px] md:w-[305px] aspect-[1/1.42] rounded-[16px] p-[4px] select-none [transform-style:preserve-3d] shadow-[0_24px_65px_rgba(0,0,0,0.88),0_0_36px_rgba(148,163,184,0.55)] cursor-default animate-scale-in"
-            style={{
-              background: 'linear-gradient(165deg, #4a4d52 0%, #241d17 48%, #3d4045 100%)',
-              border: '2.5px solid #8b8f96',
+            data-testid="right-click-card-preview"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Card Preview: ${inspectedCardPreview.card.name}`}
+            onClick={() => setInspectedCardPreview(null)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setInspectedCardPreview(null);
             }}
+            className="fixed inset-0 z-50 cursor-pointer pointer-events-auto"
+            style={{ background: 'rgba(0,0,0,0.28)' }}
           >
-            {/* Dynamic Side Diamond Rivets */}
             <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-slate-200/80 bg-[#8b8f96] z-20 shadow-[0_0_8px_rgba(148,163,184,0.8)]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-slate-200/80 bg-[#8b8f96] z-20 shadow-[0_0_8px_rgba(148,163,184,0.8)]"
-            />
-
-            <div className="relative w-full h-full rounded-[10px] overflow-hidden bg-[#100d14] border border-[#6b5232] flex flex-col justify-between">
-              {/* Top Header matching Screenshot 2: Type on Left with Name & Subtitle, Blue Power Orb on Right */}
-              <div className="relative flex items-center justify-between px-2.5 pt-2 pb-1.5 z-20 bg-gradient-to-b from-[#16110d]/95 via-[#140f0c]/85 to-transparent">
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#1b1512] border border-amber-400/90 flex items-center justify-center shrink-0 shadow">
-                    <ElementEmblem
-                      element={inspectedCardPreview.card.element}
-                      className="w-3.5 h-3.5 sm:w-4 sm:h-4"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-display font-bold text-[#fde68a] text-[11px] sm:text-[12.5px] leading-tight truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                      {inspectedCardPreview.card.name}
-                    </div>
-                    <div className="font-semibold tracking-widest text-purple-200 uppercase text-[7px] sm:text-[8px] leading-none mt-0.5">
-                      {inspectedCardPreview.card.element}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Top-Right Blue POWER Orb (0-100) */}
-                <div
-                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center border border-amber-300 shadow-[0_0_12px_rgba(59,130,246,0.95)] shrink-0 ml-1.5"
-                  style={{
-                    background:
-                      'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)',
-                  }}
-                >
-                  <span className="font-display font-extrabold text-[10px] sm:text-[11.5px] text-white tabular-nums leading-none">
-                    {inspectedCardPreview.card.power}
-                  </span>
-                </div>
-              </div>
-
-              {/* Painted Creature / Hero Artwork filling the card body */}
-              <div className="absolute inset-0 z-0 overflow-hidden">
-                <FantasyArt
-                  artKey={inspectedCardPreview.card.artKey}
-                  customArtUrl={inspectedCardPreview.card.customArtUrl}
-                  cachedArtMap={cachedArtMap}
-                  alt={inspectedCardPreview.card.name}
-                  className="animate-card-breathe"
-                />
-                <div
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background:
-                      'linear-gradient(to bottom, rgba(16,13,18,0.75) 0%, transparent 22%, transparent 58%, rgba(16,13,18,0.88) 100%)',
-                  }}
-                />
-              </div>
-
-              {/* Lower Overlay CARD EFFECT Box (Shown only when 'i' button is toggled) */}
-              {Boolean(effectOpenKeys[inspectedCardPreview.key]) && (
-                <div className="relative mx-2 sm:mx-2.5 mb-1.5 z-20 rounded-md p-2 bg-[#0c0a10]/95 border border-amber-400/80 shadow-[0_4px_16px_rgba(0,0,0,0.92)] animate-scale-in">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span className="font-display font-bold text-[9px] sm:text-[10px] text-[#fcd34d] tracking-wider">
-                      CARD EFFECT:
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleEffectKey(inspectedCardPreview.key);
-                      }}
-                      className="w-4 h-4 rounded-full border border-amber-400 bg-amber-400/20 text-amber-200 text-[9px] flex items-center justify-center font-bold cursor-pointer"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <p className="font-sans text-[8.5px] sm:text-[9.5px] text-[#f3efe8] leading-snug">
-                    {inspectedCardPreview.card.effectText}
-                  </p>
-                </div>
-              )}
-
-              {/* Bottom Stat Bar: / ATTACK | RARITY JEWEL | HEALTH ♥ */}
-              <div className="relative grid grid-cols-[1fr_auto_1fr] items-center px-2.5 py-1.5 bg-gradient-to-b from-[#2e231c] to-[#15110d] border-t border-[#735938] shrink-0 z-20">
-                <span className="justify-self-start font-display font-bold text-white text-[11px] sm:text-[12px] tracking-tight whitespace-nowrap leading-none">
-                  / {inspectedCardPreview.attack}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    soundEngine.playCardOverlay();
-                    toggleEffectKey(inspectedCardPreview.key);
-                  }}
-                  title="Toggle Card Effect"
-                  aria-label="Toggle Card Effect"
-                  className="justify-self-center flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-400/80 bg-gradient-to-b from-[#3a2d21] to-[#1a140f] hover:border-amber-200 cursor-pointer shadow focus-visible:outline-none"
-                >
-                  <div className="scale-65 origin-center">
-                    <RarityGemIcon rarity={inspectedCardPreview.card.rarity} />
-                  </div>
-                </button>
-
-                <span className="justify-self-end font-display font-bold text-white text-[11px] sm:text-[12px] tracking-tight whitespace-nowrap leading-none flex items-center gap-1">
-                  {inspectedCardPreview.currentHealth}
-                  <Heart className="w-3 h-3 text-rose-500 fill-rose-600 inline shrink-0" />
-                </span>
-              </div>
+              onClick={(e) => e.stopPropagation()}
+              className="absolute animate-scale-in"
+              style={{
+                left: `${left}px`,
+                top: `${top}px`,
+                transform:
+                  'perspective(920px) rotateX(-5deg) rotateY(7deg) translateZ(24px) scale(1.06)',
+                transformOrigin: 'center center',
+                filter: 'drop-shadow(0 26px 44px rgba(0,0,0,0.88))',
+              }}
+            >
+              <GameCard
+                card={inspectedCardPreview.card}
+                cachedArtMap={cachedArtMap}
+                currentHealth={inspectedCardPreview.currentHealth}
+                maxHealth={inspectedCardPreview.maxHealth}
+                attackOverride={inspectedCardPreview.attack}
+                socketLayout="none"
+                enableTilt
+                idleBreathe
+                compact
+                effectOpen={Boolean(effectOpenKeys[inspectedCardPreview.key])}
+                onToggleEffect={() => toggleEffectKey(inspectedCardPreview.key)}
+              />
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

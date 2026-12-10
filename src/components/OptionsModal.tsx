@@ -1,15 +1,28 @@
-import React from 'react';
-import { Volume2, Settings, X, Layers, PlusSquare, Maximize2, Eye } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Volume2,
+  Settings,
+  X,
+  Layers,
+  Flame,
+  Maximize2,
+  Eye,
+  ChevronDown,
+  Sparkles,
+  Layout,
+} from 'lucide-react';
 import type { GameSettings } from '../types/game';
+import { DEFAULT_SETTINGS } from '../game/cardLogic';
 import { soundEngine } from '../audio/soundEngine';
 
 const FadeSlider: React.FC<{
   label: string;
   value: number;
   onChange: (value: number) => void;
+  min?: number;
   max?: number;
   step?: number;
-}> = ({ label, value, onChange, max = 2000, step = 50 }) => (
+}> = ({ label, value, onChange, min = 0, max = 2000, step = 50 }) => (
   <div>
     <div className="flex items-center justify-between mb-1">
       <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">{label}</span>
@@ -17,7 +30,7 @@ const FadeSlider: React.FC<{
     </div>
     <input
       type="range"
-      min={0}
+      min={min}
       max={max}
       step={step}
       value={value}
@@ -25,21 +38,61 @@ const FadeSlider: React.FC<{
       aria-label={label}
       className="fantasy-slider w-full cursor-pointer"
       style={{
-        background: `linear-gradient(90deg, #e59a34 ${(value / max) * 100}%, #14100d ${
-          (value / max) * 100
+        background: `linear-gradient(90deg, #e59a34 ${((value - min) / (max - min)) * 100}%, #14100d ${
+          ((value - min) / (max - min)) * 100
         }%)`,
       }}
     />
   </div>
 );
 
+/** Collapsible options block. Its open/closed state is saved with the settings. */
+const OptionsSection: React.FC<{
+  title: string;
+  icon: React.ReactNode;
+  isOpen: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}> = ({ title, icon, isOpen, onToggle, children }) => {
+  const panelId = `options-section-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+
+  return (
+    <div className="fantasy-inset rounded-lg">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+        className="w-full flex items-center gap-2 px-4 py-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+      >
+        {icon}
+        <span className="flex-1 font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+          {title}
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-[#e6b96d] transition-transform duration-150 ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+      {isOpen && (
+        <div id={panelId} className="px-4 pb-4">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
+
 interface OptionsModalProps {
   isOpen: boolean;
   settings: GameSettings;
   onUpdateSettings: (next: GameSettings) => void;
   onClose: () => void;
-  onOpenCreateCard: () => void;
+  onOpenCardForge: () => void;
   onOpenLibraries: () => void;
+  /** When true, modal is draggable with transparent background for in-battle adjustments */
+  battleMode?: boolean;
 }
 
 export const OptionsModal: React.FC<OptionsModalProps> = ({
@@ -47,9 +100,64 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   settings,
   onUpdateSettings,
   onClose,
-  onOpenCreateCard,
+  onOpenCardForge,
   onOpenLibraries,
+  battleMode = false,
 }) => {
+  const [position, setPosition] = useState(() => ({
+    x: typeof window !== 'undefined' ? window.innerWidth / 2 : 0,
+    y: typeof window !== 'undefined' ? window.innerHeight / 2 : 0,
+  }));
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartRef = useRef({ x: 0, y: 0 });
+
+  // Update position to center when opening in battle mode
+  useEffect(() => {
+    if (isOpen && battleMode) {
+      setPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    }
+  }, [isOpen, battleMode]);
+
+  // Keep the newest settings here, so two fast clicks cannot overwrite each other.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
+  // Drag handlers for battle mode
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (!battleMode) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button') || target.closest('input')) return;
+
+    setIsDragging(true);
+    dragStartRef.current = {
+      x: e.clientX - position.x,
+      y: e.clientY - position.y,
+    };
+  };
+
+  const handleMouseMove = (e: any) => {
+    if (!isDragging || !battleMode) return;
+    setPosition({
+      x: e.clientX - dragStartRef.current.x,
+      y: e.clientY - dragStartRef.current.y,
+    });
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+  };
+
+  useEffect(() => {
+    if (battleMode) {
+      window.addEventListener('mousemove', handleMouseMove as any);
+      window.addEventListener('mouseup', handleMouseUp);
+      return () => {
+        window.removeEventListener('mousemove', handleMouseMove as any);
+        window.removeEventListener('mouseup', handleMouseUp);
+      };
+    }
+  }, [battleMode, isDragging, position]);
+
   if (!isOpen) return null;
 
   const handleVolumeChange = (value: number) => {
@@ -63,14 +171,60 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
     onUpdateSettings({ ...settings, adminActivated: nextAdmin });
   };
 
+  const handleResetAll = () => {
+    soundEngine.playToggle(false);
+    soundEngine.setVolume(DEFAULT_SETTINGS.soundVolume);
+    onUpdateSettings({
+      ...DEFAULT_SETTINGS,
+      optionsSectionsOpen: { ...DEFAULT_SETTINGS.optionsSectionsOpen },
+    });
+  };
+
+  const isSectionOpen = (id: string) => settings.optionsSectionsOpen?.[id] ?? true;
+
+  const handleToggleSection = (id: string) => {
+    const current = settingsRef.current;
+    const nextOpen = !(current.optionsSectionsOpen?.[id] ?? true);
+    const nextSettings = {
+      ...current,
+      optionsSectionsOpen: { ...current.optionsSectionsOpen, [id]: nextOpen },
+    };
+    settingsRef.current = nextSettings;
+    soundEngine.playToggle(nextOpen);
+    onUpdateSettings(nextSettings);
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-3 sm:p-4 pt-10 sm:pt-4 bg-black/75"
+      className={`fixed inset-0 z-[9999] overflow-y-auto p-3 sm:p-4 pt-10 sm:pt-4 ${
+        battleMode ? 'bg-transparent pointer-events-none' : 'bg-black/75 flex items-center justify-center'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="options-modal-title"
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
     >
-      <div className="relative w-full max-w-[460px] my-auto fantasy-panel rounded-xl p-5 sm:p-6 text-[#f3ead8]">
+      <div
+        className={`relative w-full max-w-[460px] my-auto fantasy-panel rounded-xl p-5 sm:p-6 text-[#f3ead8] ${
+          battleMode ? 'pointer-events-auto' : ''
+        }`}
+        style={
+          battleMode
+            ? {
+                position: 'fixed',
+                left: `${position.x}px`,
+                top: `${position.y}px`,
+                transform: 'translate(-50%, -50%)',
+                background: 'rgba(28, 22, 16, 0.95)',
+                border: '2px solid #8a6a3e',
+                boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+                opacity: 1,
+              }
+            : undefined
+        }
+        onMouseDown={handleMouseDown}
+      >
         {/* Corner sapphire jewel rivets matching mockup */}
         <span className="pointer-events-none absolute top-2 left-2 w-2.5 h-2.5 rounded-full bg-cyan-400 border border-cyan-100 shadow-[0_0_8px_#22d3ee]" />
         <span className="pointer-events-none absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full bg-cyan-400 border border-cyan-100 shadow-[0_0_8px_#22d3ee]" />
@@ -89,6 +243,14 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
           <X className="w-4 h-4" />
         </button>
 
+        {/* Draggable handle indicator in battle mode */}
+        {battleMode && (
+          <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2 py-1 rounded bg-[#1c1612]/80 border border-[#8a6a3e]/60 text-[#a99a82] text-[10px] font-semibold cursor-move">
+            <Settings className="w-3 h-3" />
+            <span>DRAG TO MOVE</span>
+          </div>
+        )}
+
         {/* Title Plaque */}
         <div className="flex justify-center -mt-10 mb-5">
           <div className="px-8 py-2 rounded-lg bg-gradient-to-b from-[#3d3126] to-[#211a14] border-2 border-[#b78c4f] shadow-[0_6px_18px_rgba(0,0,0,0.8)]">
@@ -101,16 +263,15 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
           </div>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* SOUND Slider Section */}
-          <div className="fantasy-inset rounded-lg p-4">
+          <OptionsSection
+            title="SOUND"
+            icon={<Volume2 className="w-5 h-5 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('sound')}
+            onToggle={() => handleToggleSection('sound')}
+          >
             <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <Volume2 className="w-5 h-5 text-[#e6b96d]" />
-                <span className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-                  SOUND
-                </span>
-              </div>
               <span className="text-xs text-[#cbb89a]">Adjust Sound</span>
             </div>
 
@@ -156,20 +317,21 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 {settings.ambientEnabled ? 'ON' : 'OFF'}
               </button>
             </div>
-          </div>
+          </OptionsSection>
 
           {/* HAND CARD HOVER Behaviour Section */}
-          <div className="fantasy-inset rounded-lg p-4">
-            <div className="flex items-center gap-2 mb-3">
-              {settings.handPreviewMode === 'enlarge' ? (
+          <OptionsSection
+            title="HAND CARD HOVER"
+            icon={
+              settings.handPreviewMode === 'enlarge' ? (
                 <Maximize2 className="w-4 h-4 text-[#e6b96d]" />
               ) : (
                 <Eye className="w-4 h-4 text-[#e6b96d]" />
-              )}
-              <span className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-                HAND CARD HOVER
-              </span>
-            </div>
+              )
+            }
+            isOpen={isSectionOpen('hand-card-hover')}
+            onToggle={() => handleToggleSection('hand-card-hover')}
+          >
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -201,19 +363,190 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 }`}
               >
                 <Maximize2 className="w-4 h-4" />
-                ENLARGE +30%
+                ENLARGE
               </button>
             </div>
-          </div>
+          </OptionsSection>
+
+          {/* BATTLE FIELD SIZES Section */}
+          <OptionsSection
+            title="BATTLE FIELD SIZES"
+            icon={<Layout className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('battle-field-sizes')}
+            onToggle={() => handleToggleSection('battle-field-sizes')}
+          >
+            <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+              Adjust the size of cards and elements on the battlefield. Range: 60% to 150%.
+            </p>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">MONSTER SLOTS</span>
+                <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.monsterSlotScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.6}
+                max={1.5}
+                step={0.1}
+                value={settings.monsterSlotScale}
+                onChange={(e) => onUpdateSettings({ ...settings, monsterSlotScale: Number(e.target.value) })}
+                aria-label="Monster Slot Scale"
+                className="fantasy-slider w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, #e59a34 ${((settings.monsterSlotScale - 0.6) / 0.9) * 100}%, #14100d ${((settings.monsterSlotScale - 0.6) / 0.9) * 100}%)`,
+                }}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>60%</span>
+                <span>150%</span>
+              </div>
+
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">HERO SLOTS</span>
+                <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.heroSlotScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.6}
+                max={1.5}
+                step={0.1}
+                value={settings.heroSlotScale}
+                onChange={(e) => onUpdateSettings({ ...settings, heroSlotScale: Number(e.target.value) })}
+                aria-label="Hero Slot Scale"
+                className="fantasy-slider w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, #e59a34 ${((settings.heroSlotScale - 0.6) / 0.9) * 100}%, #14100d ${((settings.heroSlotScale - 0.6) / 0.9) * 100}%)`,
+                }}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>60%</span>
+                <span>150%</span>
+              </div>
+
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">HAND CARDS</span>
+                <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.handCardScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.6}
+                max={1.5}
+                step={0.1}
+                value={settings.handCardScale}
+                onChange={(e) => onUpdateSettings({ ...settings, handCardScale: Number(e.target.value) })}
+                aria-label="Hand Card Scale"
+                className="fantasy-slider w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, #e59a34 ${((settings.handCardScale - 0.6) / 0.9) * 100}%, #14100d ${((settings.handCardScale - 0.6) / 0.9) * 100}%)`,
+                }}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>60%</span>
+                <span>150%</span>
+              </div>
+
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">DECK PILES</span>
+                <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.deckScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.6}
+                max={1.5}
+                step={0.1}
+                value={settings.deckScale}
+                onChange={(e) => onUpdateSettings({ ...settings, deckScale: Number(e.target.value) })}
+                aria-label="Deck Scale"
+                className="fantasy-slider w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, #e59a34 ${((settings.deckScale - 0.6) / 0.9) * 100}%, #14100d ${((settings.deckScale - 0.6) / 0.9) * 100}%)`,
+                }}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>60%</span>
+                <span>150%</span>
+              </div>
+
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">GRAVEYARD PILES</span>
+                <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.graveyardScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.6}
+                max={1.5}
+                step={0.1}
+                value={settings.graveyardScale}
+                onChange={(e) => onUpdateSettings({ ...settings, graveyardScale: Number(e.target.value) })}
+                aria-label="Graveyard Scale"
+                className="fantasy-slider w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, #e59a34 ${((settings.graveyardScale - 0.6) / 0.9) * 100}%, #14100d ${((settings.graveyardScale - 0.6) / 0.9) * 100}%)`,
+                }}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>60%</span>
+                <span>150%</span>
+              </div>
+
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">SLOT GAP SPACING</span>
+                <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.slotGapScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={2.0}
+                step={0.1}
+                value={settings.slotGapScale}
+                onChange={(e) => onUpdateSettings({ ...settings, slotGapScale: Number(e.target.value) })}
+                aria-label="Slot Gap Scale"
+                className="fantasy-slider w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, #e59a34 ${((settings.slotGapScale - 0.5) / 1.5) * 100}%, #14100d ${((settings.slotGapScale - 0.5) / 1.5) * 100}%)`,
+                }}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>50%</span>
+                <span>200%</span>
+              </div>
+
+              {/* Enlarge mode settings - only shown when enlarge is active */}
+              {settings.handPreviewMode === 'enlarge' && (
+                <div className="mt-4 pt-4 border-t border-[#3b2d1f]">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">ENLARGE SIZE</span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round((settings.handEnlargeScale - 1) * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1.0}
+                    max={2.0}
+                    step={0.1}
+                    value={settings.handEnlargeScale}
+                    onChange={(e) => onUpdateSettings({ ...settings, handEnlargeScale: Number(e.target.value) })}
+                    aria-label="Enlarge Size"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #e59a34 ${((settings.handEnlargeScale - 1.0) / 1.0) * 100}%, #14100d ${((settings.handEnlargeScale - 1.0) / 1.0) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-1">
+                    <span>100%</span>
+                    <span>200%</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </OptionsSection>
 
           {/* CARD PREVIEW TIMING Section (hover appear/disappear, detected per card source) */}
-          <div className="fantasy-inset rounded-lg p-4">
-            <div className="flex items-center gap-2 mb-1">
-              <Eye className="w-4 h-4 text-[#e6b96d]" />
-              <span className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-                CARD PREVIEW TIMING
-              </span>
-            </div>
+          <OptionsSection
+            title="CARD PREVIEW TIMING"
+            icon={<Eye className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('card-preview-timing')}
+            onToggle={() => handleToggleSection('card-preview-timing')}
+          >
             <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
               How long to hover before the big card preview appears, and how long it stays after
               you move away. Hand cards default to 1s, field cards to 2s.
@@ -252,17 +585,94 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 }
               />
             </div>
-          </div>
+          </OptionsSection>
+
+          {/* FADE OPTIONS Section (collapsed by default) */}
+          <OptionsSection
+            title="FADE OPTIONS"
+            icon={<Eye className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('fade-options')}
+            onToggle={() => handleToggleSection('fade-options')}
+          >
+            <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+              How fast the big card preview fades in and out. Hand cards default to 400ms, field
+              cards to 1000ms in and 500ms out.
+            </p>
+            <div className="space-y-3">
+              <FadeSlider
+                label="HAND FADE IN"
+                value={settings.handPreviewFadeInMs}
+                onChange={(value) => onUpdateSettings({ ...settings, handPreviewFadeInMs: value })}
+              />
+              <FadeSlider
+                label="HAND FADE OUT"
+                value={settings.handPreviewFadeOutMs}
+                onChange={(value) => onUpdateSettings({ ...settings, handPreviewFadeOutMs: value })}
+              />
+              <FadeSlider
+                label="FIELD FADE IN"
+                value={settings.fieldPreviewFadeInMs}
+                onChange={(value) => onUpdateSettings({ ...settings, fieldPreviewFadeInMs: value })}
+              />
+              <FadeSlider
+                label="FIELD FADE OUT"
+                value={settings.fieldPreviewFadeOutMs}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, fieldPreviewFadeOutMs: value })
+                }
+              />
+            </div>
+          </OptionsSection>
+
+          {/* SPEED DRAW CARD Section (collapsed by default) */}
+          <OptionsSection
+            title="SPEED DRAW CARD"
+            icon={<Sparkles className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('speed-draw-card')}
+            onToggle={() => handleToggleSection('speed-draw-card')}
+          >
+            <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+              How long the card takes to fly from your deck into your hand, and how long the cards
+              already in your hand take to spread aside for it. A lower value is faster. Defaults
+              are 2800ms (2.8s) for the draw and 2600ms for the hand.
+            </p>
+            <FadeSlider
+              label="CARD DRAW SPEED"
+              value={settings.cardDrawSpeedMs}
+              min={600}
+              max={6000}
+              step={100}
+              onChange={(value) => onUpdateSettings({ ...settings, cardDrawSpeedMs: value })}
+            />
+            <div className="flex justify-between text-[10px] text-[#a99a82]">
+              <span>FASTER</span>
+              <span>SLOWER</span>
+            </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <FadeSlider
+                label="HAND SPREAD SPEED"
+                value={settings.handSpreadSpeedMs}
+                min={400}
+                max={4000}
+                step={100}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, handSpreadSpeedMs: value })
+                }
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>FASTER</span>
+                <span>SLOWER</span>
+              </div>
+            </div>
+          </OptionsSection>
 
           {/* ADMIN Toggle Section */}
-          <div className="fantasy-inset rounded-lg p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <Settings className="w-4 h-4 text-[#e6b96d]" />
-              <span className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-                ADMIN
-              </span>
-            </div>
-
+          <OptionsSection
+            title="ADMIN"
+            icon={<Settings className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('admin')}
+            onToggle={() => handleToggleSection('admin')}
+          >
             <div className="flex items-center justify-between gap-4">
               <span className="text-sm font-bold tracking-wide text-[#f3ead8]">
                 ADMIN ACTIVATE
@@ -297,12 +707,12 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   type="button"
                   onClick={() => {
                     soundEngine.playClick();
-                    onOpenCreateCard();
+                    onOpenCardForge();
                   }}
                   className="w-full py-2.5 px-4 rounded-lg btn-bronze-crimson flex items-center justify-center gap-2.5 font-display text-sm font-bold tracking-wider text-amber-100 cursor-pointer whitespace-nowrap"
                 >
-                  <PlusSquare className="w-4 h-4 text-amber-300" />
-                  CREATE CARD
+                  <Flame className="w-4 h-4 text-amber-300" />
+                  CARD FORGE
                 </button>
                 <button
                   type="button"
@@ -315,51 +725,13 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   <Layers className="w-4 h-4 text-amber-300" />
                   CARDS LIBRARIES
                 </button>
-
-                {/* Admin-only preview fade tuning */}
-                <div className="pt-3 mt-1 border-t border-[#4b3a26] space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Eye className="w-4 h-4 text-[#e6b96d]" />
-                    <span className="font-display text-xs font-bold tracking-wider text-[#f3cf88]">
-                      CARD PREVIEW FADE
-                    </span>
-                  </div>
-                  <FadeSlider
-                    label="HAND FADE IN"
-                    value={settings.handPreviewFadeInMs}
-                    onChange={(value) =>
-                      onUpdateSettings({ ...settings, handPreviewFadeInMs: value })
-                    }
-                  />
-                  <FadeSlider
-                    label="HAND FADE OUT"
-                    value={settings.handPreviewFadeOutMs}
-                    onChange={(value) =>
-                      onUpdateSettings({ ...settings, handPreviewFadeOutMs: value })
-                    }
-                  />
-                  <FadeSlider
-                    label="FIELD FADE IN"
-                    value={settings.fieldPreviewFadeInMs}
-                    onChange={(value) =>
-                      onUpdateSettings({ ...settings, fieldPreviewFadeInMs: value })
-                    }
-                  />
-                  <FadeSlider
-                    label="FIELD FADE OUT"
-                    value={settings.fieldPreviewFadeOutMs}
-                    onChange={(value) =>
-                      onUpdateSettings({ ...settings, fieldPreviewFadeOutMs: value })
-                    }
-                  />
-                </div>
               </div>
             )}
-          </div>
+          </OptionsSection>
         </div>
 
-        {/* Bottom Back Button */}
-        <div className="mt-5 flex justify-center">
+        {/* Bottom Buttons */}
+        <div className="mt-5 flex justify-center gap-3">
           <button
             type="button"
             onClick={() => {
@@ -369,6 +741,14 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             className="btn-bronze-stone px-8 py-2 rounded-md font-display text-sm font-bold tracking-widest text-[#f3ead8] cursor-pointer"
           >
             BACK
+          </button>
+          <button
+            type="button"
+            onClick={handleResetAll}
+            aria-label="Reset all settings to default"
+            className="btn-bronze-crimson px-6 py-2 rounded-md font-display text-sm font-bold tracking-widest text-[#f3ead8] cursor-pointer"
+          >
+            RESET ALL
           </button>
         </div>
       </div>

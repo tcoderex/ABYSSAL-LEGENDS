@@ -214,9 +214,11 @@ export function summonCardToSlot(
   nextState: BattleGridState;
   summoned: boolean;
   events: GridCombatHitEvent[];
+  /** Number of cards drawn by this summon (on-summon draw effect). */
+  drawn: number;
 } {
   if (slotIndex < 0 || slotIndex >= GRID_SLOT_COUNT) {
-    return { nextState: state, summoned: false, events: [] };
+    return { nextState: state, summoned: false, events: [], drawn: 0 };
   }
 
   const hand = side === 'player' ? state.playerHand : state.enemyHand;
@@ -226,19 +228,32 @@ export function summonCardToSlot(
     side === 'player' ? [...state.enemyGraveyard] : [...state.playerGraveyard];
 
   if (handIndex < 0 || handIndex >= hand.length) {
-    return { nextState: state, summoned: false, events: [] };
+    return { nextState: state, summoned: false, events: [], drawn: 0 };
   }
   if (side === 'player' && state.summonsRemaining <= 0) {
-    return { nextState: state, summoned: false, events: [] };
+    return { nextState: state, summoned: false, events: [], drawn: 0 };
   }
   if (board[slotIndex] !== null) {
-    return { nextState: state, summoned: false, events: [] };
+    return { nextState: state, summoned: false, events: [], drawn: 0 };
   }
 
   const card = hand[handIndex];
   const nextHand = hand.filter((_, idx) => idx !== handIndex);
   const unit = createBoardUnit(card, uid, false);
   board[slotIndex] = unit;
+
+  // On-Summon draw effect (ORACLE WYRM draws 3 cards). Respects the hand limit.
+  const sourceDeck = side === 'player' ? state.playerDeck : state.enemyDeck;
+  const roomInHand = Math.max(0, MAX_HAND_SIZE - nextHand.length);
+  const drawCount = Math.min(
+    Math.max(0, Math.floor(card.drawOnSummon ?? 0)),
+    sourceDeck.length,
+    roomInHand
+  );
+  // Sequential draws put the last drawn card first, matching drawCardForSide.
+  const drawnCards = sourceDeck.slice(0, drawCount).reverse();
+  const handAfterDraw = [...drawnCards, ...nextHand];
+  const deckAfterDraw = sourceDeck.slice(drawCount);
 
   const events: GridCombatHitEvent[] = [];
   const beam = getElementBeamColors(card.element);
@@ -310,8 +325,10 @@ export function summonCardToSlot(
       side === 'player' ? Math.max(0, state.summonsRemaining - 1) : state.summonsRemaining,
     playerBoard: side === 'player' ? board : enemyBoard,
     enemyBoard: side === 'player' ? enemyBoard : board,
-    playerHand: side === 'player' ? nextHand : state.playerHand,
-    enemyHand: side === 'player' ? state.enemyHand : nextHand,
+    playerHand: side === 'player' ? handAfterDraw : state.playerHand,
+    enemyHand: side === 'player' ? state.enemyHand : handAfterDraw,
+    playerDeck: side === 'player' ? deckAfterDraw : state.playerDeck,
+    enemyDeck: side === 'player' ? state.enemyDeck : deckAfterDraw,
     playerGraveyard: side === 'player' ? state.playerGraveyard : enemyGraveyard,
     enemyGraveyard: side === 'player' ? enemyGraveyard : state.enemyGraveyard,
     totalDamageDealt: state.totalDamageDealt + (side === 'player' ? dmgAcc : 0),
@@ -319,7 +336,7 @@ export function summonCardToSlot(
     enemiesDefeated: state.enemiesDefeated + killsAcc,
   };
 
-  return { nextState, summoned: true, events };
+  return { nextState, summoned: true, events, drawn: drawCount };
 }
 
 export function moveOrSwapBoardUnit(

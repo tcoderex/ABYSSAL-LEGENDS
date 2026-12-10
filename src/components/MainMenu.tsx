@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Layers, PlusSquare } from 'lucide-react';
+import { Flame, Layers } from 'lucide-react';
 import { MainMenuBackdrop } from './MainMenuBackdrop';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -10,7 +10,7 @@ interface MainMenuProps {
   onStartPlay: () => void;
   onDeckEdit: () => void;
   onOpenOptions: () => void;
-  onOpenCreateCard: () => void;
+  onOpenCardForge: () => void;
   onOpenLibraries: () => void;
 }
 
@@ -21,7 +21,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onStartPlay,
   onDeckEdit,
   onOpenOptions,
-  onOpenCreateCard,
+  onOpenCardForge,
   onOpenLibraries,
 }) => {
   useEffect(() => {
@@ -116,12 +116,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               type="button"
               onClick={() => {
                 soundEngine.playClick();
-                onOpenCreateCard();
+                onOpenCardForge();
               }}
-              className="btn-bronze-crimson px-4 sm:px-5 py-2.5 rounded-lg flex items-center gap-2 font-display text-xs sm:text-sm font-bold tracking-wider text-amber-100 cursor-pointer whitespace-nowrap"
+              className="btn-bronze-purple px-4 sm:px-5 py-2.5 rounded-lg flex items-center gap-2 font-display text-xs sm:text-sm font-bold tracking-wider text-amber-100 cursor-pointer whitespace-nowrap"
             >
-              <PlusSquare className="w-4 h-4 text-amber-300" />
-              Create Card
+              <Flame className="w-4 h-4 text-amber-300" />
+              Card Forge
             </button>
             <button
               type="button"
