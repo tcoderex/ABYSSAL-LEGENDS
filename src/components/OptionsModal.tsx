@@ -509,6 +509,54 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 <span>200%</span>
               </div>
 
+              <div className="mt-4 pt-4 border-t border-[#3b2d1f]">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">RIGHT-CLICK PREVIEW SIZE</span>
+                  <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.rightClickPreviewScale * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.0}
+                  step={0.1}
+                  value={settings.rightClickPreviewScale}
+                  onChange={(e) => onUpdateSettings({ ...settings, rightClickPreviewScale: Number(e.target.value) })}
+                  aria-label="Right-Click Preview Size"
+                  className="fantasy-slider w-full cursor-pointer"
+                  style={{
+                    background: `linear-gradient(90deg, #e59a34 ${((settings.rightClickPreviewScale - 0.5) / 1.5) * 100}%, #14100d ${((settings.rightClickPreviewScale - 0.5) / 1.5) * 100}%)`,
+                  }}
+                />
+                <div className="flex justify-between text-[10px] text-[#a99a82] mt-1">
+                  <span>50%</span>
+                  <span>200%</span>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-[#3b2d1f]">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">HOVER PREVIEW SIZE</span>
+                  <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.hoverPreviewScale * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.0}
+                  step={0.1}
+                  value={settings.hoverPreviewScale}
+                  onChange={(e) => onUpdateSettings({ ...settings, hoverPreviewScale: Number(e.target.value) })}
+                  aria-label="Hover Preview Size"
+                  className="fantasy-slider w-full cursor-pointer"
+                  style={{
+                    background: `linear-gradient(90deg, #e59a34 ${((settings.hoverPreviewScale - 0.5) / 1.5) * 100}%, #14100d ${((settings.hoverPreviewScale - 0.5) / 1.5) * 100}%)`,
+                  }}
+                />
+                <div className="flex justify-between text-[10px] text-[#a99a82] mt-1">
+                  <span>50%</span>
+                  <span>200%</span>
+                </div>
+              </div>
+
               {/* Enlarge mode settings - only shown when enlarge is active */}
               {settings.handPreviewMode === 'enlarge' && (
                 <div className="mt-4 pt-4 border-t border-[#3b2d1f]">

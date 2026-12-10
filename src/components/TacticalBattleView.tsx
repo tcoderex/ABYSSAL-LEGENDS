@@ -93,13 +93,13 @@ function mapElementToVfx(element: CardData['element']): SkillVfxType {
   }
 }
 
-function computeZoomPreviewPosition(target: HoverPreviewTarget) {
+function computeZoomPreviewPosition(target: HoverPreviewTarget, hoverPreviewScale: number) {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
   const maxScaleW = Math.max(0.68, (vw - 24) / 240);
   const zoomScale = Math.min(maxScaleW, Math.max(0.7, Math.min(1, vh / 860)));
-  const cardW = Math.round(240 * zoomScale);
-  const cardH = Math.round(346 * zoomScale);
+  const cardW = Math.round(240 * zoomScale * hoverPreviewScale);
+  const cardH = Math.round(346 * zoomScale * hoverPreviewScale);
   const pad = 12;
 
   // Hand cards: anchor cleanly just above so the hand stays exposed for dragging.
@@ -1482,7 +1482,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     grid.summonsRemaining > 0 &&
     !isPaused;
   const canMoveBoard = phase === 'player' && isDraggingBoard && !isPaused;
-  const zoomPos = hoverPreview ? computeZoomPreviewPosition(hoverPreview) : null;
+  const zoomPos = hoverPreview ? computeZoomPreviewPosition(hoverPreview, settings.hoverPreviewScale) : null;
 
   // Calculate slot gap based on settings
   const baseGap = settings.slotGapScale || 1.0;
@@ -2644,8 +2644,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       {/* RIGHT-CLICK CARD PREVIEW — enlarged in place, following the source card */}
       {inspectedCardPreview && (() => {
         const r = inspectedCardPreview.rect;
-        const cardW = 228;
-        const cardH = 324;
+        const cardW = Math.round(228 * settings.rightClickPreviewScale);
+        const cardH = Math.round(324 * settings.rightClickPreviewScale);
         const vw = window.innerWidth;
         const vh = window.innerHeight;
         const pad = 12;

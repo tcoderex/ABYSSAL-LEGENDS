@@ -178,6 +178,10 @@ export interface GameSettings {
   graveyardScale: number;
   /** Scale multiplier for slot gap spacing. Default 1.0. Range 0.5 to 2.0. */
   slotGapScale: number;
+  /** Scale multiplier for right-click card preview. Default 1.0. Range 0.5 to 2.0. */
+  rightClickPreviewScale: number;
+  /** Scale multiplier for hover card preview. Default 1.0. Range 0.5 to 2.0. */
+  hoverPreviewScale: number;
   /** Base delay (ms) between AI control actions. Default 520. Higher is slower. */
   aiControlSpeedMs: number;
   /** Base delay (ms) for AI summon decisions after a draw. Default 520. */
