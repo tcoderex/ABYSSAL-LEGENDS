@@ -202,6 +202,12 @@ export interface GameSettings {
   startAlertSpeedMs: number;
   /** Size multiplier for the dark-fantasy start alert. Default 1.0. Range 0.6 to 1.6. */
   startAlertSize: number;
+  /** Fade-in duration (ms) of the whole battle view at battle start. Default 1000. */
+  introFadeInMs: number;
+  /** How long (ms) the hero portrait circles stay on screen before summoning. Default 3000. */
+  heroPortraitShowMs: number;
+  /** Duration (ms) of the transition that summons both heroes from the portrait circles into the field. Default 1200. */
+  heroSummonTransitionMs: number;
   /** Horizontal offset (px) of the start-combat 3D text on the field. Default 0. Range -400 to 400. */
   introTextOffsetX: number;
   /** Vertical offset (px) of the start-combat 3D text on the field. Default 0. Range -300 to 300. */

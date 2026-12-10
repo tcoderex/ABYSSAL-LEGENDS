@@ -140,7 +140,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [phase, setPhase] = useState<'player' | 'enemy'>('player');
   const [isPaused, setIsPaused] = useState(false);
   const [introActive, setIntroActive] = useState(true);
-  const [introPhase, setIntroPhase] = useState<'heroes' | 'alert'>('heroes');
+  const [introPhase, setIntroPhase] = useState<'fadein' | 'portraits' | 'summon'>('fadein');
   const [resultSnapshot, setResultSnapshot] = useState<BattleGridSnapshot | null>(null);
 
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
@@ -745,33 +745,38 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     };
   }, []);
 
-  // Cinematic battle start: summon both heroes with a super effect + screen
-  // shake, then show a dark-fantasy start alert, then deal the first hand.
+  // Cinematic battle start: fade in the view, show both heroes as large portrait
+  // circles, then summon them from those circles into the field, then deal hand.
   useEffect(() => {
-    const heroMs = Math.max(300, settings.heroStartSpeedMs ?? 900);
-    const alertMs = Math.max(1000, settings.startAlertSpeedMs ?? 2200);
+    const fadeInMs = Math.max(300, settings.introFadeInMs ?? 1000);
+    const portraitMs = Math.max(1000, settings.heroPortraitShowMs ?? 3000);
+    const summonMs = Math.max(300, settings.heroSummonTransitionMs ?? 1200);
     setIntroActive(true);
-    setIntroPhase('heroes');
-    setArenaShake(true);
+    setIntroPhase('fadein');
     setIsPaused(true);
-    const pHero = grid.playerBoard[4];
-    const eHero = grid.enemyBoard[4];
-    if (pHero) spawnSummonPortal('player', 4, pHero.card.element);
-    if (eHero) spawnSummonPortal('enemy', 4, eHero.card.element);
     const t1 = window.setTimeout(() => {
-      setArenaShake(false);
-      setIntroPhase('alert');
-    }, heroMs);
+      setIntroPhase('portraits');
+    }, fadeInMs);
     const t2 = window.setTimeout(() => {
+      setIntroPhase('summon');
+      setArenaShake(true);
+      const pHero = grid.playerBoard[4];
+      const eHero = grid.enemyBoard[4];
+      if (pHero) spawnSummonPortal('player', 4, pHero.card.element);
+      if (eHero) spawnSummonPortal('enemy', 4, eHero.card.element);
+    }, fadeInMs + portraitMs);
+    const t3 = window.setTimeout(() => {
+      setArenaShake(false);
       setIntroActive(false);
       setIsPaused(false);
       // Trigger the initial draw animation for the first hand.
       prevHandRef.current = [];
       setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
-    }, heroMs + alertMs);
+    }, fadeInMs + portraitMs + summonMs);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
+      clearTimeout(t3);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1981,32 +1986,68 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
           </div>
         </div>
 
-        {/* Cinematic battle-start 3D text object on the field */}
+        {/* Cinematic battle-start: fade in, then hero portrait circles, then summon into field */}
         {introActive && (
-          <div className="absolute inset-0 z-[70] flex items-center justify-center pointer-events-none [transform-style:preserve-3d]">
-            <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+          <div className="absolute inset-0 z-[70] pointer-events-none [transform-style:preserve-3d]">
             <div
-              className="relative text-center transition-all duration-300"
+              className="absolute inset-0 bg-black"
               style={{
-                transformStyle: 'preserve-3d',
-                transform: `translate3d(${settings.introTextOffsetX ?? 0}px, ${settings.introTextOffsetY ?? 0}px, ${settings.introTextDepth ?? 0}px) rotateX(${settings.introTextRotateX ?? 0}deg) rotateY(${settings.introTextRotateY ?? 0}deg) rotateZ(${settings.introTextRotateZ ?? 0}deg) scale(${settings.startAlertSize ?? 1})`,
+                opacity: introPhase === 'fadein' ? 1 : 0.55,
+                transition: `opacity ${Math.max(300, settings.introFadeInMs ?? 1000)}ms ease-out`,
               }}
-            >
-              {introPhase === 'heroes' ? (
-                <div className="font-display text-3xl sm:text-5xl font-black tracking-[0.18em] text-amber-200 drop-shadow-[0_0_24px_rgba(251,191,36,0.85)] animate-pulse">
-                  HEROES AWAKEN
-                </div>
-              ) : (
-                <div className="fantasy-panel rounded-2xl px-10 py-8 border-2 border-amber-400/70 shadow-[0_0_60px_rgba(251,191,36,0.35)]">
-                  <div className="font-display text-4xl sm:text-6xl font-black tracking-[0.2em] text-[#f5cf87] drop-shadow-[0_0_18px_rgba(251,191,36,0.9)]">
-                    BATTLE BEGINS
+            />
+            {(introPhase === 'portraits' || introPhase === 'summon' || introPhase === 'fadein') && (
+              <>
+                {/* Enemy hero - top right */}
+                <div
+                  className="absolute top-6 right-6 sm:top-10 sm:right-10 flex flex-col items-center"
+                  style={{
+                    opacity: introPhase === 'fadein' ? 0 : introPhase === 'summon' ? 0 : 1,
+                    transform: introPhase === 'summon' ? 'translate(0, 40vh) scale(0.12)' : 'translate(0,0) scale(1)',
+                    transition: `opacity ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
+                  }}
+                >
+                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 rounded-full overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
+                    {grid.enemyBoard[4]?.card && (
+                      <FantasyArt
+                        artKey={grid.enemyBoard[4].card.artKey}
+                        customArtUrl={grid.enemyBoard[4].card.customArtUrl}
+                        cachedArtMap={cachedArtMap}
+                        alt={grid.enemyBoard[4].card.name}
+                        className="w-full h-full object-cover"
+                      />
+                    )}
                   </div>
-                  <div className="mt-3 font-display text-sm sm:text-base tracking-[0.3em] text-[#d9ccb4]">
-                    THE ABYSS AWAKENS
+                  <div className="mt-3 font-display text-lg sm:text-xl font-bold tracking-[0.18em] text-amber-200 drop-shadow-[0_0_18px_rgba(251,191,36,0.85)]">
+                    {grid.enemyBoard[4]?.card?.name ?? 'Enemy Hero'}
                   </div>
                 </div>
-              )}
-            </div>
+                {/* Player hero - bottom left */}
+                <div
+                  className="absolute bottom-6 left-6 sm:bottom-10 sm:left-10 flex flex-col items-center"
+                  style={{
+                    opacity: introPhase === 'fadein' ? 0 : introPhase === 'summon' ? 0 : 1,
+                    transform: introPhase === 'summon' ? 'translate(0, -40vh) scale(0.12)' : 'translate(0,0) scale(1)',
+                    transition: `opacity ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
+                  }}
+                >
+                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 rounded-full overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
+                    {grid.playerBoard[4]?.card && (
+                      <FantasyArt
+                        artKey={grid.playerBoard[4].card.artKey}
+                        customArtUrl={grid.playerBoard[4].card.customArtUrl}
+                        cachedArtMap={cachedArtMap}
+                        alt={grid.playerBoard[4].card.name}
+                        className="w-full h-full object-cover"
+                      />
+                    )}
+                  </div>
+                  <div className="mt-3 font-display text-lg sm:text-xl font-bold tracking-[0.18em] text-amber-200 drop-shadow-[0_0_18px_rgba(251,191,36,0.85)]">
+                    {grid.playerBoard[4]?.card?.name ?? 'Your Hero'}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
       </main>
@@ -2327,6 +2368,8 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
           style={{
             left: `${hoverLeft}px`,
             top: `${hoverTop}px`,
+            width: `${hoverCardW}px`,
+            height: `${hoverCardH}px`,
             transform: `scale(${hoverZoomScale})`,
             transformOrigin: 'center center',
             opacity: hoverPreviewVisible ? 1 : 0,
