@@ -236,7 +236,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             onClose();
           }}
           aria-label="Close options"
-          className="absolute top-3 right-3 w-8 h-8 rounded flex items-center justify-center bg-gradient-to-b from-[#99382f] to-[#631e18] border border-[#d69f5c] text-amber-100 hover:brightness-115 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          className="fixed top-3 right-3 z-[9999] w-8 h-8 rounded flex items-center justify-center bg-gradient-to-b from-[#99382f] to-[#631e18] border border-[#d69f5c] text-amber-100 hover:brightness-115 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
         >
           <X className="w-4 h-4" />
         </button>
