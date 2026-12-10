@@ -646,6 +646,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
   heroStartSpeedMs: 900,
   startAlertSpeedMs: 2200,
   startAlertSize: 1.0,
+  introTextOffsetX: 0,
+  introTextOffsetY: 0,
+  introTextDepth: 0,
+  introTextRotateX: 0,
+  introTextRotateY: 0,
+  introTextRotateZ: 0,
   optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
 };
 
@@ -698,6 +704,12 @@ export function loadPersistedSettings(): GameSettings {
       heroStartSpeedMs: clampNumber(parsed.heroStartSpeedMs ?? 900, 300, 3000),
       startAlertSpeedMs: clampNumber(parsed.startAlertSpeedMs ?? 2200, 1000, 6000),
       startAlertSize: Math.max(0.6, Math.min(1.6, parsed.startAlertSize ?? 1.0)),
+      introTextOffsetX: clampNumber(parsed.introTextOffsetX ?? 0, -400, 400),
+      introTextOffsetY: clampNumber(parsed.introTextOffsetY ?? 0, -300, 300),
+      introTextDepth: clampNumber(parsed.introTextDepth ?? 0, -600, 600),
+      introTextRotateX: clampNumber(parsed.introTextRotateX ?? 0, -90, 90),
+      introTextRotateY: clampNumber(parsed.introTextRotateY ?? 0, -90, 90),
+      introTextRotateZ: clampNumber(parsed.introTextRotateZ ?? 0, -180, 180),
       optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
     };
   } catch {

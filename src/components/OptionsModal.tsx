@@ -910,6 +910,43 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 <span>160%</span>
               </div>
             </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+                3D transform of the start-combat text object on the field. Adjust position, depth and rotation.
+              </p>
+              {[
+                { key: 'introTextOffsetX', label: 'TEXT OFFSET X', min: -400, max: 400, step: 5, suffix: 'px' },
+                { key: 'introTextOffsetY', label: 'TEXT OFFSET Y', min: -300, max: 300, step: 5, suffix: 'px' },
+                { key: 'introTextDepth', label: 'TEXT DEPTH (Z)', min: -600, max: 600, step: 10, suffix: 'px' },
+                { key: 'introTextRotateX', label: 'TEXT ROTATE X', min: -90, max: 90, step: 1, suffix: '°' },
+                { key: 'introTextRotateY', label: 'TEXT ROTATE Y', min: -90, max: 90, step: 1, suffix: '°' },
+                { key: 'introTextRotateZ', label: 'TEXT ROTATE Z', min: -180, max: 180, step: 1, suffix: '°' },
+              ].map((cfg) => (
+                <div key={cfg.key} className="mt-3 first:mt-0">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">{cfg.label}</span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round((settings as any)[cfg.key])}{cfg.suffix}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={cfg.min}
+                    max={cfg.max}
+                    step={cfg.step}
+                    value={(settings as any)[cfg.key]}
+                    onChange={(e) => onUpdateSettings({ ...settings, [cfg.key]: Number(e.target.value) })}
+                    aria-label={cfg.label}
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #e59a34 ${(((settings as any)[cfg.key] - cfg.min) / (cfg.max - cfg.min)) * 100}%, #14100d ${(((settings as any)[cfg.key] - cfg.min) / (cfg.max - cfg.min)) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82]">
+                    <span>{cfg.min}</span>
+                    <span>{cfg.max}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </OptionsSection>
 
           {/* ADMIN Toggle Section */}

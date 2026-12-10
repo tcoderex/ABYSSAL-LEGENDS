@@ -1593,31 +1593,6 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
       {/* Full-Screen 60FPS Canvas VFX Layer */}
       <BattleVfxCanvas ref={vfxRef} />
 
-      {/* Cinematic battle-start overlay */}
-      {introActive && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center pointer-events-none">
-          <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
-          <div
-            className="relative text-center transition-all duration-300"
-            style={{ transform: `scale(${settings.startAlertSize ?? 1})` }}
-          >
-            {introPhase === 'heroes' ? (
-              <div className="font-display text-3xl sm:text-5xl font-black tracking-[0.18em] text-amber-200 drop-shadow-[0_0_24px_rgba(251,191,36,0.85)] animate-pulse">
-                HEROES AWAKEN
-              </div>
-            ) : (
-              <div className="fantasy-panel rounded-2xl px-10 py-8 border-2 border-amber-400/70 shadow-[0_0_60px_rgba(251,191,36,0.35)]">
-                <div className="font-display text-4xl sm:text-6xl font-black tracking-[0.2em] text-[#f5cf87] drop-shadow-[0_0_18px_rgba(251,191,36,0.9)]">
-                  BATTLE BEGINS
-                </div>
-                <div className="mt-3 font-display text-sm sm:text-base tracking-[0.3em] text-[#d9ccb4]">
-                  THE ABYSS AWAKENS
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Discreet Top-Right Return-To-Menu Edge Hot-Zone (auto-shows/hides on hover) */}
       <div className="fixed top-0 right-0 w-12 h-16 z-50 flex flex-col items-end justify-start p-1.5 gap-1.5">
@@ -2005,6 +1980,35 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
           </div>
           </div>
         </div>
+
+        {/* Cinematic battle-start 3D text object on the field */}
+        {introActive && (
+          <div className="absolute inset-0 z-[70] flex items-center justify-center pointer-events-none [transform-style:preserve-3d]">
+            <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+            <div
+              className="relative text-center transition-all duration-300"
+              style={{
+                transformStyle: 'preserve-3d',
+                transform: `translate3d(${settings.introTextOffsetX ?? 0}px, ${settings.introTextOffsetY ?? 0}px, ${settings.introTextDepth ?? 0}px) rotateX(${settings.introTextRotateX ?? 0}deg) rotateY(${settings.introTextRotateY ?? 0}deg) rotateZ(${settings.introTextRotateZ ?? 0}deg) scale(${settings.startAlertSize ?? 1})`,
+              }}
+            >
+              {introPhase === 'heroes' ? (
+                <div className="font-display text-3xl sm:text-5xl font-black tracking-[0.18em] text-amber-200 drop-shadow-[0_0_24px_rgba(251,191,36,0.85)] animate-pulse">
+                  HEROES AWAKEN
+                </div>
+              ) : (
+                <div className="fantasy-panel rounded-2xl px-10 py-8 border-2 border-amber-400/70 shadow-[0_0_60px_rgba(251,191,36,0.35)]">
+                  <div className="font-display text-4xl sm:text-6xl font-black tracking-[0.2em] text-[#f5cf87] drop-shadow-[0_0_18px_rgba(251,191,36,0.9)]">
+                    BATTLE BEGINS
+                  </div>
+                  <div className="mt-3 font-display text-sm sm:text-base tracking-[0.3em] text-[#d9ccb4]">
+                    THE ABYSS AWAKENS
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </main>
 
       {/* BOTTOM ROW: PLAYER DECK | FANNED PLAYER HAND | TURN CONTROLS + PLAYER GRAVEYARD */}

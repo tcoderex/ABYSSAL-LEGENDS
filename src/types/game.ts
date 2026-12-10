@@ -202,6 +202,18 @@ export interface GameSettings {
   startAlertSpeedMs: number;
   /** Size multiplier for the dark-fantasy start alert. Default 1.0. Range 0.6 to 1.6. */
   startAlertSize: number;
+  /** Horizontal offset (px) of the start-combat 3D text on the field. Default 0. Range -400 to 400. */
+  introTextOffsetX: number;
+  /** Vertical offset (px) of the start-combat 3D text on the field. Default 0. Range -300 to 300. */
+  introTextOffsetY: number;
+  /** Depth (px) of the start-combat 3D text along the field Z axis. Default 0. Range -600 to 600. */
+  introTextDepth: number;
+  /** X-axis rotation (deg) of the start-combat 3D text. Default 0. Range -90 to 90. */
+  introTextRotateX: number;
+  /** Y-axis rotation (deg) of the start-combat 3D text. Default 0. Range -90 to 90. */
+  introTextRotateY: number;
+  /** Z-axis rotation (deg) of the start-combat 3D text. Default 0. Range -180 to 180. */
+  introTextRotateZ: number;
   /** Open/closed state of each collapsible Options block, saved by block id. */
   optionsSectionsOpen: Record<string, boolean>;
 }
