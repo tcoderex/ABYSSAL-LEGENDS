@@ -602,6 +602,8 @@ export function savePersistedBattleDecks(state: BattleDecksState): void {
 /** Which Options blocks start open. Saved per block id in settings. */
 export const DEFAULT_OPTIONS_SECTIONS_OPEN: Record<string, boolean> = {
   sound: true,
+  'explain-banner': true,
+  'scroll-wheel': true,
   'hand-card-hover': true,
   'card-preview-timing': true,
   'fade-options': false,
@@ -657,6 +659,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
   introTextRotateX: 0,
   introTextRotateY: 0,
   introTextRotateZ: 0,
+  scrollWheelDurationMs: 2000,
+  explainTextStyle: 'hover-nameplate',
+  explainTextFont: 'display',
+  explainTextHoverEnabled: true,
   optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
 };
 
@@ -728,8 +734,47 @@ export function sanitizeSettings(input: unknown): GameSettings {
       introTextRotateX: clampNumber(parsed.introTextRotateX ?? 0, -90, 90),
       introTextRotateY: clampNumber(parsed.introTextRotateY ?? 0, -90, 90),
       introTextRotateZ: clampNumber(parsed.introTextRotateZ ?? 0, -180, 180),
+      scrollWheelDurationMs: clampNumber(parsed.scrollWheelDurationMs ?? 2000, 500, 10000),
+      explainTextStyle:
+        parsed.explainTextStyle === 'classic-bronze' ||
+        parsed.explainTextStyle === 'runic-stone' ||
+        parsed.explainTextStyle === 'minimal-onyx' ||
+        parsed.explainTextStyle === 'hover-nameplate'
+          ? parsed.explainTextStyle
+          : 'hover-nameplate',
+      explainTextFont:
+        parsed.explainTextFont === 'serif' ||
+        parsed.explainTextFont === 'gothic' ||
+        parsed.explainTextFont === 'sans' ||
+        parsed.explainTextFont === 'display'
+          ? parsed.explainTextFont
+          : 'display',
+      explainTextHoverEnabled:
+        typeof parsed.explainTextHoverEnabled === 'boolean'
+          ? parsed.explainTextHoverEnabled
+          : true,
       optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
   };
+}
+
+export function stepScrollWheelIndex(current: number, direction: 1 | -1, count: number): number {
+  if (count <= 0) return 0;
+  return ((current + direction) % count + count) % count;
+}
+
+export function getExplainBannerText(params: {
+  turnNumber: number;
+  activeModeTitle?: string | null;
+  hoverCardText?: string | null;
+  hoverEnabled?: boolean;
+}): string {
+  if (params.activeModeTitle) {
+    return params.activeModeTitle;
+  }
+  if (params.hoverEnabled !== false && params.hoverCardText) {
+    return params.hoverCardText;
+  }
+  return `TURN ${params.turnNumber} - BATTLE MODE`;
 }
 
 export function savePersistedSettings(settings: GameSettings): void {

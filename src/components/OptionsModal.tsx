@@ -1043,6 +1043,147 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             </div>
           </OptionsSection>
 
+          {/* EXPLAIN BANNER & SCROLL WHEEL Section */}
+          <OptionsSection
+            title="EXPLAIN BANNER & SCROLL WHEEL"
+            icon={<Sparkles className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('explain-banner')}
+            onToggle={() => handleToggleSection('explain-banner')}
+          >
+            <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+              Configure the top battlefield explain text (turn counter, effect mode, and card hover banner) and the field mouse-wheel selector.
+            </p>
+
+            {/* Explain Text Style */}
+            <div className="space-y-1.5 mb-3">
+              <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                EXPLAIN TEXT STYLE
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'hover-nameplate', label: 'Hover Nameplate (Gold/Onyx)' },
+                  { id: 'classic-bronze', label: 'Classic Bronze Plaque' },
+                  { id: 'runic-stone', label: 'Runic Dark Stone' },
+                  { id: 'minimal-onyx', label: 'Minimal Obsidian' },
+                ].map((item) => {
+                  const active = (settings.explainTextStyle ?? 'hover-nameplate') === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          explainTextStyle: item.id as GameSettings['explainTextStyle'],
+                        })
+                      }
+                      className={`px-2.5 py-1.5 rounded text-[10px] font-display font-bold tracking-wider text-left transition-all cursor-pointer border ${
+                        active
+                          ? 'bg-[#2f2214] border-amber-400 text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.4)]'
+                          : 'bg-[#181310] border-[#5a442e] text-[#a99a82] hover:border-[#8f6e43] hover:text-[#d6c4a8]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Explain Text Font */}
+            <div className="space-y-1.5 mb-3 pt-3 border-t border-[#3b2d1f]">
+              <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                EXPLAIN TEXT FONT
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'display', label: 'Cinzel Display' },
+                  { id: 'serif', label: 'Classic Serif' },
+                  { id: 'gothic', label: 'Medieval Gothic' },
+                  { id: 'sans', label: 'Modern Sans' },
+                ].map((item) => {
+                  const active = (settings.explainTextFont ?? 'display') === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          explainTextFont: item.id as GameSettings['explainTextFont'],
+                        })
+                      }
+                      className={`px-2.5 py-1.5 rounded text-[10px] font-bold tracking-wider text-left transition-all cursor-pointer border ${
+                        item.id === 'display' ? 'font-display' : item.id === 'serif' ? 'font-serif' : item.id === 'sans' ? 'font-sans' : 'font-display tracking-[0.18em]'
+                      } ${
+                        active
+                          ? 'bg-[#2f2214] border-amber-400 text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.4)]'
+                          : 'bg-[#181310] border-[#5a442e] text-[#a99a82] hover:border-[#8f6e43] hover:text-[#d6c4a8]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Show Card Hover in Banner Toggle */}
+            <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#3b2d1f] mb-3">
+              <div>
+                <div className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                  SHOW CARD HOVER IN BANNER
+                </div>
+                <div className="text-[9.5px] text-[#a99a82]">
+                  Hovering hand/field cards explains their name & action prompt in the top banner.
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.explainTextHoverEnabled ?? true}
+                aria-label="Show Card Hover In Banner"
+                onClick={() =>
+                  onUpdateSettings({
+                    ...settings,
+                    explainTextHoverEnabled: !(settings.explainTextHoverEnabled ?? true),
+                  })
+                }
+                className={`relative inline-flex items-center w-12 h-6 rounded-full border transition-colors cursor-pointer shrink-0 ${
+                  (settings.explainTextHoverEnabled ?? true)
+                    ? 'bg-amber-600 border-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.5)]'
+                    : 'bg-[#221c17] border-[#59432d]'
+                }`}
+              >
+                <span
+                  className={`inline-block w-4 h-4 rounded-full transition-transform duration-150 ${
+                    (settings.explainTextHoverEnabled ?? true)
+                      ? 'translate-x-6 bg-gradient-to-b from-[#fff3c4] to-[#f59e0b]'
+                      : 'translate-x-1 bg-[#837666]'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Wheel Display Time Slider */}
+            <div className="pt-3 border-t border-[#3b2d1f]">
+              <FadeSlider
+                label="WHEEL DISPLAY TIME"
+                value={settings.scrollWheelDurationMs ?? 2000}
+                min={500}
+                max={10000}
+                step={250}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, scrollWheelDurationMs: value })
+                }
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>SHORTER (0.5s)</span>
+                <span>LONGER (10s)</span>
+              </div>
+            </div>
+          </OptionsSection>
+
           {/* ADMIN Toggle Section */}
           <OptionsSection
             title="ADMIN"

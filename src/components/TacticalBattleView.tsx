@@ -21,6 +21,7 @@ import {
   type BattleGridState,
   type GridCombatHitEvent,
 } from '../game/battleGridLogic';
+import { getExplainBannerText, stepScrollWheelIndex } from '../game/cardLogic';
 import {
   BASE_MONSTER_WIDTH,
   BASE_HERO_WIDTH,
@@ -30,6 +31,7 @@ import {
   GraveyardPileWidget,
   OrnateCardBack,
 } from './BattleCardTile';
+import { SCROLL_WHEEL_SLOTS, getScrollWheelModeTitle } from './CardScrollWheel';
 import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
 import { FantasyArt } from './FantasyArt';
 import { GameCard } from './GameCard';
@@ -172,6 +174,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const suppressHandClickRef = useRef(false);
   const [selectedAttackerSlot, setSelectedAttackerSlot] = useState<number | null>(null);
   const [effectOpenKeys, setEffectOpenKeys] = useState<Record<string, boolean>>({});
+  const [fieldWheel, setFieldWheel] = useState<{ key: string; index: number } | null>(null);
+  const wheelHideTimerRef = useRef<number | null>(null);
+  const [hoverCardExplain, setHoverCardExplain] = useState<string | null>(null);
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewTarget | null>(null);
   const [hoverPreviewVisible, setHoverPreviewVisible] = useState(false);
   const [hoveredHandIdx, setHoveredHandIdx] = useState<number | null>(null);
@@ -752,6 +757,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       timeoutsRef.current = [];
       if (hoverOpenTimerRef.current !== null) clearTimeout(hoverOpenTimerRef.current);
       if (hoverCloseTimerRef.current !== null) clearTimeout(hoverCloseTimerRef.current);
+      if (wheelHideTimerRef.current !== null) clearTimeout(wheelHideTimerRef.current);
     };
   }, []);
 
@@ -996,9 +1002,35 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setEffectOpenKeys((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleFieldCardWheelStep = (cardKey: string, dir: 1 | -1) => {
+    if (isPaused || resultSnapshot || inspectedCardPreview || introActive) return;
+    closeHoverImmediately();
+    if (wheelHideTimerRef.current !== null) {
+      clearTimeout(wheelHideTimerRef.current);
+    }
+    const durationMs = Math.max(500, settings.scrollWheelDurationMs ?? 2000);
+    wheelHideTimerRef.current = window.setTimeout(() => {
+      setFieldWheel(null);
+      wheelHideTimerRef.current = null;
+    }, durationMs);
+    setFieldWheel((prev) => ({
+      key: cardKey,
+      index:
+        prev?.key === cardKey
+          ? stepScrollWheelIndex(prev.index, dir, SCROLL_WHEEL_SLOTS.length)
+          : 0,
+    }));
+  };
+
   const resetMatch = () => {
     timeoutsRef.current.forEach((id) => clearTimeout(id));
     timeoutsRef.current = [];
+    if (wheelHideTimerRef.current !== null) {
+      clearTimeout(wheelHideTimerRef.current);
+      wheelHideTimerRef.current = null;
+    }
+    setFieldWheel(null);
+    setHoverCardExplain(null);
     closeHoverImmediately();
     setGrid(
       createInitialBattleGridState(allCards, chosenHeroIds, {
@@ -1688,14 +1720,67 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         </div>
 
         <div className="flex flex-col items-center min-w-0">
-          <div className="relative z-20 -mb-1.5 sm:-mb-2.5 px-4 sm:px-7 py-0.5 rounded-md bg-gradient-to-b from-[#3b2f24] to-[#1e1813] border-2 border-[#b78c4f] shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
-            <h1
-              data-testid="battle-mode-turn-banner"
-              className="font-display text-[11px] sm:text-sm md:text-[15px] font-extrabold tracking-[0.12em] sm:tracking-[0.14em] text-[#f7d894] whitespace-nowrap"
-            >
-              TURN {grid.turnNumber} - BATTLE MODE
-            </h1>
-          </div>
+          {(() => {
+            const activeWheelModeTitle = fieldWheel ? getScrollWheelModeTitle(fieldWheel.index) : null;
+            const explainBannerText = getExplainBannerText({
+              turnNumber: grid.turnNumber,
+              activeModeTitle: activeWheelModeTitle,
+              hoverCardText: hoverCardExplain,
+              hoverEnabled: settings.explainTextHoverEnabled,
+            });
+
+            const EXPLAIN_STYLE_MAP: Record<
+              GameSettings['explainTextStyle'],
+              { container: string; text: string }
+            > = {
+              'hover-nameplate': {
+                container:
+                  'bg-[#120f0c]/98 border border-[#c69742] shadow-[0_6px_20px_rgba(0,0,0,0.85)] rounded-md px-5 sm:px-8 py-1',
+                text: 'text-[#f8e7c2] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]',
+              },
+              'classic-bronze': {
+                container:
+                  'bg-gradient-to-b from-[#3b2f24] to-[#1e1813] border-2 border-[#b78c4f] shadow-[0_6px_18px_rgba(0,0,0,0.85)] rounded-md px-4 sm:px-7 py-0.5',
+                text: 'text-[#f7d894]',
+              },
+              'runic-stone': {
+                container:
+                  'bg-[#1c1714]/95 border-2 border-[#8f6c3f] shadow-[0_6px_18px_rgba(0,0,0,0.95),inset_0_1px_4px_rgba(251,191,36,0.3)] rounded px-5 sm:px-8 py-1',
+                text: 'text-amber-200 drop-shadow-[0_0_8px_rgba(251,191,36,0.5)]',
+              },
+              'minimal-onyx': {
+                container:
+                  'bg-black/90 border border-amber-500/40 shadow-[0_0_15px_rgba(251,191,36,0.25)] rounded-full px-5 sm:px-8 py-1',
+                text: 'text-[#fef08a]',
+              },
+            };
+
+            const EXPLAIN_FONT_MAP: Record<GameSettings['explainTextFont'], string> = {
+              display: 'font-display tracking-[0.12em] sm:tracking-[0.14em]',
+              serif: 'font-serif tracking-widest',
+              gothic: 'font-display tracking-[0.22em] font-black',
+              sans: 'font-sans tracking-wider font-bold',
+            };
+
+            const styleConf =
+              EXPLAIN_STYLE_MAP[settings.explainTextStyle] ?? EXPLAIN_STYLE_MAP['hover-nameplate'];
+            const fontConf =
+              EXPLAIN_FONT_MAP[settings.explainTextFont] ?? EXPLAIN_FONT_MAP.display;
+
+            return (
+              <div
+                data-testid="explain-text-banner"
+                className={`relative z-20 -mb-1.5 sm:-mb-2.5 transition-all duration-150 select-none ${styleConf.container}`}
+              >
+                <h1
+                  data-testid="battle-mode-turn-banner"
+                  className={`text-[11px] sm:text-sm md:text-[15px] font-extrabold whitespace-nowrap transition-colors duration-150 ${fontConf} ${styleConf.text}`}
+                >
+                  {explainBannerText}
+                </h1>
+              </div>
+            );
+          })()}
 
           <div
             ref={enemyHandRef}
@@ -1806,7 +1891,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     });
                   }}
                   onMouseDown={closeHoverImmediately}
-                  onHoverStart={(el) =>
+                  onHoverStart={(el) => {
+                    setHoverCardExplain(`${unit.card.name.toUpperCase()} · RIGHT-CLICK TO PREVIEW`);
                     openHoverPreview(
                       {
                         key: unit.uid,
@@ -1818,13 +1904,21 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                         index: idx,
                       },
                       el
-                    )
-                  }
-                                     onHoverEnd={() => scheduleHoverClose(unit.uid)}
+                    );
+                  }}
+                  onHoverEnd={() => {
+                    setHoverCardExplain(null);
+                    scheduleHoverClose(unit.uid);
+                  }}
                   cardScale={idx === 4 ? settings.heroSlotScale : settings.monsterSlotScale}
                   tileRef={(el) => {
                     enemySlotRefs.current[idx] = el;
                   }}
+                  boardTargetAttr={`enemy:${idx}`}
+                  scrollWheelOpen={fieldWheel?.key === unit.uid}
+                  scrollWheelIndex={fieldWheel?.key === unit.uid ? fieldWheel.index : 0}
+                  scrollWheelAlignLeft={idx >= 6}
+                  onFieldWheelStep={(dir) => handleFieldCardWheelStep(unit.uid, dir)}
                   ariaLabel={`Enemy ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health`}
                 />
               ) : (
@@ -1977,7 +2071,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   onToggleEffect={() => toggleEffectKey(unit.uid)}
                   onClick={() => handlePlayerBoardCardClick(idx)}
                   onMouseDown={closeHoverImmediately}
-                  onHoverStart={(el) =>
+                  onHoverStart={(el) => {
+                    setHoverCardExplain(
+                      unit.hasAttacked
+                        ? `${unit.card.name.toUpperCase()} · ALREADY ACTED · DRAG TO MOVE`
+                        : `${unit.card.name.toUpperCase()} · CLICK TO SELECT / ATTACK`
+                    );
                     openHoverPreview(
                       {
                         key: unit.uid,
@@ -1989,13 +2088,21 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                         index: idx,
                       },
                       el
-                    )
-                  }
-                                     onHoverEnd={() => scheduleHoverClose(unit.uid)}
+                    );
+                  }}
+                  onHoverEnd={() => {
+                    setHoverCardExplain(null);
+                    scheduleHoverClose(unit.uid);
+                  }}
                   cardScale={idx === 4 ? settings.heroSlotScale : settings.monsterSlotScale}
                   tileRef={(el) => {
                     playerSlotRefs.current[idx] = el;
                   }}
+                  boardTargetAttr={`player:${idx}`}
+                  scrollWheelOpen={fieldWheel?.key === unit.uid}
+                  scrollWheelIndex={fieldWheel?.key === unit.uid ? fieldWheel.index : 0}
+                  scrollWheelAlignLeft={idx >= 6}
+                  onFieldWheelStep={(dir) => handleFieldCardWheelStep(unit.uid, dir)}
                   ariaLabel={`Player ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health${
                     unit.hasAttacked ? ' (Acted)' : ' (Ready)'
                   }`}
@@ -2290,6 +2397,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   }}
                   onHoverStart={(el) => {
                     setHoveredHandIdx(idx);
+                    setHoverCardExplain(`${card.name.toUpperCase()} · CLICK OR DRAG TO SUMMON`);
                     openHoverPreview(
                       {
                         key: hKey,
@@ -2305,6 +2413,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   }}
                   onHoverEnd={() => {
                     setHoveredHandIdx((cur) => (cur === idx ? null : cur));
+                    setHoverCardExplain(null);
                     scheduleHoverClose(hKey);
                   }}
                   enlargeOnHover={settings.handPreviewMode === 'enlarge'}

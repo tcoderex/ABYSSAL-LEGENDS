@@ -224,6 +224,14 @@ export interface GameSettings {
   introTextRotateY: number;
   /** Z-axis rotation (deg) of the start-combat 3D text. Default 0. Range -180 to 180. */
   introTextRotateZ: number;
+  /** Duration (ms) the curved scroll wheel stays visible beside field cards after scrolling. Default 2000. */
+  scrollWheelDurationMs: number;
+  /** Visual frame and badge style for the top explain text banner. */
+  explainTextStyle: 'hover-nameplate' | 'classic-bronze' | 'runic-stone' | 'minimal-onyx';
+  /** Typographic font family for the top explain text banner. */
+  explainTextFont: 'display' | 'serif' | 'gothic' | 'sans';
+  /** Whether hovering over cards updates the top explain banner with card name and action prompt. Default true. */
+  explainTextHoverEnabled: boolean;
   /** Open/closed state of each collapsible Options block, saved by block id. */
   optionsSectionsOpen: Record<string, boolean>;
 }

@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Heart, Sword } from 'lucide-react';
 import type { CardData, ElementType, RarityTier } from '../types/game';
 import { FantasyArt } from './FantasyArt';
 import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
+import { CardScrollWheel } from './CardScrollWheel';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -96,6 +97,11 @@ interface BattleCardTileProps {
   onHoverEnd?: () => void;
   tileRef?: (el: HTMLElement | null) => void;
   ariaLabel?: string;
+  boardTargetAttr?: string;
+  scrollWheelOpen?: boolean;
+  scrollWheelIndex?: number;
+  scrollWheelAlignLeft?: boolean;
+  onFieldWheelStep?: (dir: 1 | -1) => void;
 }
 
 export const BattleCardTile: React.FC<BattleCardTileProps> = ({
@@ -135,6 +141,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   onHoverEnd,
   tileRef,
   ariaLabel,
+  boardTargetAttr,
+  scrollWheelOpen = false,
+  scrollWheelIndex = 0,
+  scrollWheelAlignLeft = false,
+  onFieldWheelStep,
 }) => {
   const localRef = useRef<HTMLDivElement | null>(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
@@ -144,6 +155,27 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const [grab, setGrab] = useState<{ rx: number; ry: number } | null>(null);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const lastMouseRef = useRef<{ x: number; y: number } | null>(null);
+  const onFieldWheelStepRef = useRef(onFieldWheelStep);
+  onFieldWheelStepRef.current = onFieldWheelStep;
+  const lastWheelTimeRef = useRef(0);
+  const hasFieldWheelHandler = Boolean(onFieldWheelStep);
+
+  useEffect(() => {
+    const el = localRef.current;
+    if (!el || variant === 'hand' || !hasFieldWheelHandler) return;
+    const handleNativeWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) < 1 && Math.abs(e.deltaX) < 1) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const now = performance.now();
+      if (now - lastWheelTimeRef.current < 25) return;
+      lastWheelTimeRef.current = now;
+      const primaryDelta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      onFieldWheelStepRef.current?.(primaryDelta >= 0 ? 1 : -1);
+    };
+    el.addEventListener('wheel', handleNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleNativeWheel);
+  }, [variant, hasFieldWheelHandler]);
 
   const rStyle = RARITY_FRAME[card.rarity];
   const elemGlow = ELEMENT_AURA[card.element] || rStyle.glow;
@@ -263,8 +295,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     : 1;
 
   const enlargeActive = enlargeOnHover && variant === 'hand' && hovered;
-  // Any card on the field lifts slightly and zooms a little in place on hover.
-  const fieldHoverZoom = hovered && isOnField && !dragOverSelf && !isDragOrigin;
+  // Any card on the field lifts slightly and zooms a little in place on hover or while scroll wheel is open.
+  const fieldHoverZoom = (hovered || scrollWheelOpen) && isOnField && !dragOverSelf && !isDragOrigin;
   // Gentle field hover zoom (~15%) — just enough to pop the card off the board.
   const effectiveScale = fieldHoverZoom
     ? 1.15
@@ -285,9 +317,10 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translate3d(0, ${
         fieldHoverZoom ? -6 : 0
       }px, ${fieldHoverZoom ? 22 : 16}px) scale(${effectiveScale})`
-    : 'perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(0px)';
+    : `perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(${isOnField ? 8 : 0}px)`;
 
   const handlePointerDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
     pointerStartRef.current = { x: e.clientX, y: e.clientY };
     lastMouseRef.current = { x: e.clientX, y: e.clientY };
     if (canGrab) {
@@ -374,6 +407,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           tileRef?.(el);
         }}
         data-player-slot={dataSlot}
+        data-board-target={boardTargetAttr}
         onClick={triggerCardClick}
         draggable={draggable}
         onDragStart={handleCardDragStart}
@@ -413,12 +447,13 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             : isValidTarget
             ? 'hover:-translate-y-2 z-30 ring-4 ring-rose-500 shadow-[0_0_24px_rgba(244,63,94,1)] animate-pulse'
             : 'hover:-translate-y-2 hover:z-40'
-        } ${fieldHoverZoom ? 'z-50' : ''} ${isSpent ? 'opacity-80 saturate-[0.78]' : ''} ${
+        } ${fieldHoverZoom || scrollWheelOpen ? 'z-50' : ''} ${isSpent ? 'opacity-80 saturate-[0.78]' : ''} ${
           draggable ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
         style={{
           width: `${scaledWidth}px`,
           height: `${scaledHeight}px`,
+          ...(scrollWheelOpen ? { zIndex: 80 } : {}),
           ...(animDurationMs ? { '--card-slam-duration': `${animDurationMs}ms` } : {}),
         } as React.CSSProperties}
       >
@@ -600,7 +635,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           </div>
         </div>
 
-
+        {scrollWheelOpen && (
+          <CardScrollWheel
+            selectedIndex={scrollWheelIndex}
+            alignLeft={scrollWheelAlignLeft}
+            anchorOffsetX={Math.round(((effectiveScale - 1) * scaledWidth) / 2)}
+            anchorOffsetY={fieldHoverZoom ? -6 : 0}
+            compact
+          />
+        )}
       </div>
     );
   }
@@ -613,6 +656,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         tileRef?.(el);
       }}
       data-player-slot={dataSlot}
+      data-board-target={boardTargetAttr}
       onClick={triggerCardClick}
       draggable={draggable}
       onDragStart={handleCardDragStart}
@@ -654,12 +698,13 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           : isOnField
           ? 'hover:-translate-y-1.5 hover:z-40'
           : 'hover:z-30 hover:-translate-y-2'
-      } ${enlargeActive || fieldHoverZoom ? 'z-50' : ''} ${isSpent && isHero ? 'opacity-80 saturate-[0.78]' : ''} ${
+      } ${enlargeActive || fieldHoverZoom || scrollWheelOpen ? 'z-50' : ''} ${isSpent && isHero ? 'opacity-80 saturate-[0.78]' : ''} ${
         draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
       style={{
         width: `${scaledWidth}px`,
         height: `${scaledHeight}px`,
+        ...(scrollWheelOpen ? { zIndex: 80 } : {}),
         transform: card3DTransform,
         background: 'linear-gradient(165deg, #624e35 0%, #241d17 48%, #413322 100%)',
         border: `2px solid ${borderCol}`,
@@ -911,16 +956,27 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
 
 
+      {isOnField && scrollWheelOpen && (
+        <CardScrollWheel
+          selectedIndex={scrollWheelIndex}
+          alignLeft={scrollWheelAlignLeft}
+          anchorOffsetX={0}
+          anchorOffsetY={0}
+        />
+      )}
+
       {/* Compact Hover Nameplate for Hero & Hand */}
-      <div
-        className={`pointer-events-none opacity-0 group-hover/field:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 ${
-          isHero && ownerSide === 'enemy' ? '-bottom-7' : '-top-7'
-        } z-50 px-2 py-0.5 rounded bg-[#14100d]/95 border border-amber-400/75 shadow-lg whitespace-nowrap`}
-      >
-        <span className="font-display text-[8.5px] font-bold tracking-wide text-[#f8e7c2]">
-          {card.name} · {isOnField ? 'Right-click to preview' : 'Click or Drag to summon'}
-        </span>
-      </div>
+      {!scrollWheelOpen && (
+        <div
+          className={`pointer-events-none opacity-0 group-hover/field:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 ${
+            isHero && ownerSide === 'enemy' ? '-bottom-7' : '-top-7'
+          } z-50 px-2 py-0.5 rounded bg-[#14100d]/95 border border-amber-400/75 shadow-lg whitespace-nowrap`}
+        >
+          <span className="font-display text-[8.5px] font-bold tracking-wide text-[#f8e7c2]">
+            {card.name} · {isOnField ? 'Right-click to preview' : 'Click or Drag to summon'}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_SETTINGS,
   applyTurnStartStatusTicks,
   chooseEnemyAction,
   clampNumber,
   createCombatant,
+  getExplainBannerText,
   resolveBasicStrike,
   resolveSocketAbility,
+  sanitizeSettings,
+  stepScrollWheelIndex,
   tickSocketCooldowns,
   toggleHeroInDeck,
   validateAndBuildCustomCard,
@@ -161,4 +165,90 @@ test('toggleHeroInDeck enforces up to 3 chosen heroes', () => {
 
   deck = toggleHeroInDeck(deck, 'card-2');
   assert.deepEqual(deck, ['card-1', 'card-4']);
+});
+
+test('scrollWheelDurationMs and explain text settings default and sanitize cleanly', () => {
+  assert.equal(DEFAULT_SETTINGS.scrollWheelDurationMs, 2000);
+  assert.equal(DEFAULT_SETTINGS.explainTextStyle, 'hover-nameplate');
+  assert.equal(DEFAULT_SETTINGS.explainTextFont, 'display');
+  assert.equal(DEFAULT_SETTINGS.explainTextHoverEnabled, true);
+
+  const sanitized = sanitizeSettings({});
+  assert.equal(sanitized.scrollWheelDurationMs, 2000);
+  assert.equal(sanitized.explainTextStyle, 'hover-nameplate');
+  assert.equal(sanitized.explainTextFont, 'display');
+  assert.equal(sanitized.explainTextHoverEnabled, true);
+
+  const clamped = sanitizeSettings({
+    scrollWheelDurationMs: 40,
+    explainTextStyle: 'invalid-style',
+    explainTextFont: 'unknown-font',
+    explainTextHoverEnabled: false,
+  });
+  assert.equal(clamped.scrollWheelDurationMs, 500);
+  assert.equal(clamped.explainTextStyle, 'hover-nameplate');
+  assert.equal(clamped.explainTextFont, 'display');
+  assert.equal(clamped.explainTextHoverEnabled, false);
+
+  const custom = sanitizeSettings({
+    scrollWheelDurationMs: 3500,
+    explainTextStyle: 'classic-bronze',
+    explainTextFont: 'serif',
+  });
+  assert.equal(custom.scrollWheelDurationMs, 3500);
+  assert.equal(custom.explainTextStyle, 'classic-bronze');
+  assert.equal(custom.explainTextFont, 'serif');
+});
+
+test('stepScrollWheelIndex cycles forward and backward with wrap-around', () => {
+  assert.equal(stepScrollWheelIndex(0, 1, 5), 1);
+  assert.equal(stepScrollWheelIndex(4, 1, 5), 0);
+  assert.equal(stepScrollWheelIndex(0, -1, 5), 4);
+  assert.equal(stepScrollWheelIndex(3, -1, 5), 2);
+});
+
+test('getExplainBannerText prioritizes wheel mode, then card hover, then turn number', () => {
+  // 1. Wheel active mode takes top priority
+  assert.equal(
+    getExplainBannerText({
+      turnNumber: 1,
+      activeModeTitle: 'CURSE MODE',
+      hoverCardText: 'SHADOW FIEND · CLICK OR DRAG TO SUMMON',
+      hoverEnabled: true,
+    }),
+    'CURSE MODE'
+  );
+
+  // 2. Card hover takes second priority
+  assert.equal(
+    getExplainBannerText({
+      turnNumber: 1,
+      activeModeTitle: null,
+      hoverCardText: 'SHADOW FIEND · CLICK OR DRAG TO SUMMON',
+      hoverEnabled: true,
+    }),
+    'SHADOW FIEND · CLICK OR DRAG TO SUMMON'
+  );
+
+  // 3. Card hover ignored if hoverEnabled is false
+  assert.equal(
+    getExplainBannerText({
+      turnNumber: 2,
+      activeModeTitle: null,
+      hoverCardText: 'SHADOW FIEND · CLICK OR DRAG TO SUMMON',
+      hoverEnabled: false,
+    }),
+    'TURN 2 - BATTLE MODE'
+  );
+
+  // 4. Default turn text
+  assert.equal(
+    getExplainBannerText({
+      turnNumber: 3,
+      activeModeTitle: null,
+      hoverCardText: null,
+      hoverEnabled: true,
+    }),
+    'TURN 3 - BATTLE MODE'
+  );
 });
