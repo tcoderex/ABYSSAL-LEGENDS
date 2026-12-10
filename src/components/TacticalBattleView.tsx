@@ -107,7 +107,7 @@ function computeZoomPreviewPosition(target: HoverPreviewTarget, hoverPreviewScal
     const centerX = target.rect.left + target.rect.width * 0.5;
     const left = Math.max(pad, Math.min(vw - cardW - pad, centerX - cardW * 0.5));
     const top = Math.max(pad, Math.min(vh - cardH - pad, target.rect.top - cardH + 2));
-    return { left, top, zoomScale };
+    return { left, top, zoomScale, cardW, cardH };
   }
 
   // Field cards: center the enlarged preview over the hovered card so it reads
@@ -117,7 +117,7 @@ function computeZoomPreviewPosition(target: HoverPreviewTarget, hoverPreviewScal
   const left = Math.max(pad, Math.min(vw - cardW - pad, centerX - cardW * 0.5));
   const top = Math.max(pad, Math.min(vh - cardH - pad, centerY - cardH * 0.5));
 
-  return { left, top, zoomScale };
+  return { left, top, zoomScale, cardW, cardH };
 }
 
 export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
@@ -1504,7 +1504,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     grid.summonsRemaining > 0 &&
     !isPaused;
   const canMoveBoard = phase === 'player' && isDraggingBoard && !isPaused;
-  const zoomPos = hoverPreview ? computeZoomPreviewPosition(hoverPreview, settings.hoverPreviewScale) : null;
+  const hoverPreviewData = hoverPreview ? computeZoomPreviewPosition(hoverPreview, settings.hoverPreviewScale) : { left: 0, top: 0, zoomScale: 1, cardW: 0, cardH: 0 };
+const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverCardW, cardH: hoverCardH } = hoverPreviewData;
 
   // Calculate slot gap based on settings
   const baseGap = settings.slotGapScale || 1.0;
@@ -1591,7 +1592,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       </div>
 
       {/* TOP EDGE & TOP ROW: Enemy Deck | Turn Banner overlapping Enemy Hand | Enemy Graveyard */}
-      <header className="relative z-30 pt-1 pl-2.5 pr-10 md:px-6 flex items-start justify-between gap-2 shrink-0">
+      <header className="relative z-30 pt-1 pl-2.5 pr-10 md:px-6 flex items-start justify-between gap-2 shrink-0" style={{ contain: 'layout' }}>
         <div ref={enemyDeckRef} data-testid="enemy-deck" className="hidden md:flex">
           <DeckPileWidget
             side="enemy"
@@ -1601,7 +1602,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             scale={settings.deckScale}
           />
         </div>
-        <div className="md:hidden px-2 py-1 rounded bg-[#181310]/90 border border-[#d18a3f]/75 text-[10px] font-display font-bold text-[#f3ead8] font-mono-nums whitespace-nowrap shrink-0 mt-1">
+        <div className="md:hidden px-2 py-1 rounded bg-[#181310]/90 border border-[#d18a3f]/75 text-[10px] font-display font-bold text-[#f3ead8] font-mono-nums whitespace-nowrap shrink-0 mt-1 text-center" style={{ minWidth: '48px' }}>
           DK {grid.enemyDeck.length}
         </div>
 
@@ -1632,7 +1633,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   className={idx > 0 ? '-ml-2 sm:-ml-2.5' : ''}
                   style={{ transform: `translateY(${arcY}px) rotate(${deg}deg)`, visibility: hidden ? 'hidden' : undefined }}
                 >
-                  <OrnateCardBack cachedArtMap={cachedArtMap} />
+                  <OrnateCardBack cachedArtMap={cachedArtMap} scale={settings.enemyHandCardScale} />
                 </div>
               );
             })}
@@ -1656,7 +1657,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             setInspectGraveyard('enemy');
           }}
           aria-label={`Inspect Enemy Graveyard (${grid.enemyGraveyard.length} cards)`}
-          className="md:hidden px-2 py-1 rounded bg-[#181310]/90 border border-[#7b7585]/80 text-[10px] font-display font-bold text-[#cfc6d8] font-mono-nums whitespace-nowrap shrink-0 mt-1 cursor-pointer"
+          className="md:hidden px-2 py-1 rounded bg-[#181310]/90 border border-[#7b7585]/80 text-[10px] font-display font-bold text-[#cfc6d8] font-mono-nums whitespace-nowrap shrink-0 mt-1 cursor-pointer text-center" style={{ minWidth: '48px' }}
         >
           GY {grid.enemyGraveyard.length}
         </button>
@@ -2191,7 +2192,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       )}
 
       {/* IN-PLACE 3D ZOOMED HOVER CARD PREVIEW (1s hand / 2s field dwell, fade in/out) */}
-      {hoverPreview && zoomPos && phase === 'player' && !isPaused && !resultSnapshot && (
+      {hoverPreview && phase === 'player' && !isPaused && !resultSnapshot && (
         <div
           data-testid="hover-card-preview"
           onMouseEnter={() => {
@@ -2260,10 +2261,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             setDragSource(null);
           }}
           style={{
-            left: `${zoomPos.left}px`,
-            top: `${zoomPos.top}px`,
-            transform: `scale(${zoomPos.zoomScale})`,
-            transformOrigin: 'top left',
+            left: `${hoverLeft}px`,
+            top: `${hoverTop}px`,
+            transform: `scale(${hoverZoomScale})`,
+            transformOrigin: 'center center',
             opacity: hoverPreviewVisible ? 1 : 0,
             transition: `opacity ${
               hoverPreviewVisible
@@ -2355,7 +2356,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           style={{ opacity: 0, willChange: 'transform, opacity' }}
           aria-hidden="true"
         >
-          <OrnateCardBack cachedArtMap={cachedArtMap} />
+          <OrnateCardBack cachedArtMap={cachedArtMap} scale={settings.enemyHandCardScale} />
         </div>
       )}
 
@@ -2368,7 +2369,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           aria-hidden="true"
         >
           <div className="relative">
-            <OrnateCardBack cachedArtMap={cachedArtMap} />
+            <OrnateCardBack cachedArtMap={cachedArtMap} scale={settings.enemyHandCardScale} />
             <div className="pointer-events-none absolute -top-2 -left-2 w-6 h-6">
               <svg viewBox="0 0 24 24" className="w-6 h-6 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" fill="none">
                 <path d="M3 2 L3 18 L8 14 L11 20 L14 19 L11 13 L17 13 Z" fill="#f5cf87" stroke="#1c1612" strokeWidth="1.2" />

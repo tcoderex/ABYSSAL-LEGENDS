@@ -444,6 +444,28 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               </div>
 
               <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">ENEMY HAND CARDS</span>
+                <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.enemyHandCardScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.6}
+                max={1.5}
+                step={0.1}
+                value={settings.enemyHandCardScale}
+                onChange={(e) => onUpdateSettings({ ...settings, enemyHandCardScale: Number(e.target.value) })}
+                aria-label="Enemy Hand Card Scale"
+                className="fantasy-slider w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, #e59a34 ${((settings.enemyHandCardScale - 0.6) / 0.9) * 100}%, #14100d ${((settings.enemyHandCardScale - 0.6) / 0.9) * 100}%)`,
+                }}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>60%</span>
+                <span>150%</span>
+              </div>
+
+              <div className="flex items-center justify-between mb-1">
                 <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">DECK PILES</span>
                 <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.deckScale * 100)}%</span>
               </div>

@@ -920,13 +920,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 export const OrnateCardBack: React.FC<{
   className?: string;
   cachedArtMap?: Record<string, string>;
-}> = ({ className = '', cachedArtMap }) => {
+  scale?: number;
+}> = ({ className = '', cachedArtMap, scale = 1.0 }) => {
   const cardBackSrc = cachedArtMap?.['card-back'] || BUNDLED_ART_URLS.cardBack;
+  const safeScale = Number.isFinite(scale) ? Math.max(0.6, Math.min(1.5, scale)) : 1.0;
   return (
     <div
       className={`relative w-[38px] h-[54px] sm:w-[clamp(52px,5.2vw,80px)] sm:h-[clamp(74px,11.2vh,108px)] rounded-[7px] sm:rounded-[8px] p-[2px] sm:p-[2.5px] select-none shadow-[0_8px_18px_rgba(0,0,0,0.9)] transition-transform duration-150 hover:-translate-y-1 ${className}`}
       style={{
-        transform: 'perspective(800px) rotateX(4deg)',
+        transform: `perspective(800px) rotateX(4deg) scale(${safeScale})`,
+        transformOrigin: 'center center',
         background: 'linear-gradient(165deg, #6e5537 0%, #241c15 55%, #4a3926 100%)',
         border: '1.5px solid #c69754',
       }}
@@ -1108,22 +1111,27 @@ export const DeckPileWidget: React.FC<{
 
   const baseWidth = 96;
   const baseHeight = 134;
-  const scaledWidth = Math.round(baseWidth * scale);
-  const scaledHeight = Math.round(baseHeight * scale);
+  // Keep a fixed layout footprint regardless of scale so changing the size
+  // option only scales visually and never shifts neighbouring elements.
+  const layoutWidth = baseWidth;
+  const layoutHeight = baseHeight;
+  const safeScale = Number.isFinite(scale) ? Math.max(0.6, Math.min(1.5, scale)) : 1.0;
 
   return (
     <div
       className="group/deck flex flex-col items-center gap-1 select-none shrink-0"
       data-testid={`${side}-deck`}
+      style={{ width: `${layoutWidth}px`, contain: 'layout' }}
     >
       <div
         className={`relative transition-transform duration-200 group-hover/deck:-translate-y-1 ${
           pulse ? 'animate-deck-draw' : ''
         }`}
         style={{
-          width: `${scaledWidth}px`,
-          height: `${scaledHeight}px`,
-          transform: 'perspective(900px) rotateX(8deg)',
+          width: `${layoutWidth}px`,
+          height: `${layoutHeight}px`,
+          transform: `perspective(900px) rotateX(8deg) scale(${safeScale})`,
+          transformOrigin: 'center center',
         }}
       >
         {/* Multi-layered 3D Stacked Card Edges Underneath */}
@@ -1187,7 +1195,10 @@ export const DeckPileWidget: React.FC<{
           </div>
         </div>
       </div>
-      <div className="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-[#f3ead8] font-mono-nums drop-shadow">
+      <div
+        className="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-[#f3ead8] font-mono-nums drop-shadow truncate text-center"
+        style={{ maxWidth: `${layoutWidth}px`, width: `${layoutWidth}px` }}
+      >
         DECK: {count}
       </div>
     </div>
@@ -1208,11 +1219,12 @@ export const GraveyardPileWidget: React.FC<{
 
   const baseWidth = 96;
   const baseHeight = 134;
-  const scaledWidth = Math.round(baseWidth * scale);
-  const scaledHeight = Math.round(baseHeight * scale);
+  const layoutWidth = baseWidth;
+  const layoutHeight = baseHeight;
+  const safeScale = Number.isFinite(scale) ? Math.max(0.6, Math.min(1.5, scale)) : 1.0;
 
   return (
-    <div className="flex flex-col items-center gap-1 select-none shrink-0" data-testid={`${side}-graveyard`}>
+    <div className="flex flex-col items-center gap-1 select-none shrink-0" data-testid={`${side}-graveyard`} style={{ width: `${layoutWidth}px`, contain: 'layout' }}>
       <button
         type="button"
         onClick={() => {
@@ -1220,12 +1232,13 @@ export const GraveyardPileWidget: React.FC<{
           onClick?.();
         }}
         aria-label={`Inspect ${side === 'enemy' ? 'Enemy' : 'Player'} Graveyard (${count} cards)`}
-        title={`Click to inspect ${side === 'enemy' ? 'Enemy' : 'Player'} Graveyard (${count} cards)`}
+        title={`Inspect ${side === 'enemy' ? 'Enemy' : 'Player'} Graveyard (${count} cards)`}
         className={`group/gy relative transition-transform duration-200 hover:-translate-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 rounded-[9px]`}
         style={{
-          width: `${scaledWidth}px`,
-          height: `${scaledHeight}px`,
-          transform: 'perspective(900px) rotateX(8deg)',
+          width: `${layoutWidth}px`,
+          height: `${layoutHeight}px`,
+          transform: `perspective(900px) rotateX(8deg) scale(${safeScale})`,
+          transformOrigin: 'center center',
         }}
       >
         {/* Layered Fallen-Card Edges */}
@@ -1283,7 +1296,9 @@ export const GraveyardPileWidget: React.FC<{
           </div>
         </div>
       </button>
-      <div className="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-[#cfc6d8] font-mono-nums drop-shadow">
+            <div className="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-[#cfc6d8] font-mono-nums drop-shadow truncate text-center"
+        style={{ maxWidth: `${layoutWidth}px`, width: `${layoutWidth}px` }}
+      >
         GRAVEYARD: {count}
       </div>
     </div>

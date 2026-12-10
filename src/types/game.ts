@@ -172,6 +172,8 @@ export interface GameSettings {
   heroSlotScale: number;
   /** Scale multiplier for hand cards. Default 1.0. Range 0.6 to 1.5. */
   handCardScale: number;
+  /** Scale multiplier for enemy hand cards. Default 1.0. Range 0.6 to 1.5. */
+  enemyHandCardScale: number;
   /** Scale multiplier for deck piles. Default 1.0. Range 0.6 to 1.5. */
   deckScale: number;
   /** Scale multiplier for graveyard piles. Default 1.0. Range 0.6 to 1.5. */
