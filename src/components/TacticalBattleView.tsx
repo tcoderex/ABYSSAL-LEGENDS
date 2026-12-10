@@ -800,10 +800,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     // has passed. This prevents switching cards from bypassing the wait time.
     if (hoverPreview) {
       cancelHoverTimers();
-      activeHoverKeyRef.current = null;
+      activeHoverKeyRef.current = target.key ?? null;
       setHoverPreviewVisible(false);
       setHoverPreview(null);
-      activeHoverKeyRef.current = target.key ?? null;
       const delay =
         target.source === 'hand' ? settings.handPreviewAppearMs : settings.fieldPreviewAppearMs;
       hoverOpenTimerRef.current = window.setTimeout(() => {
