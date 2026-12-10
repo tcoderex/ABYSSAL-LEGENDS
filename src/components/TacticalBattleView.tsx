@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Heart, Home, LogOut, Play, RotateCcw, Skull, Swords, Trophy, X, Settings } from 'lucide-react';
 import type {
   BattleGridSnapshot,
@@ -93,31 +94,24 @@ function mapElementToVfx(element: CardData['element']): SkillVfxType {
   }
 }
 
-function computeZoomPreviewPosition(target: HoverPreviewTarget, hoverPreviewScale: number) {
+function computeZoomPreviewPosition(
+  target: HoverPreviewTarget,
+  hoverPreviewScale: number
+) {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
-  const maxScaleW = Math.max(0.68, (vw - 24) / 240);
-  const zoomScale = Math.min(maxScaleW, Math.max(0.7, Math.min(1, vh / 860)));
-  const cardW = Math.round(240 * zoomScale * hoverPreviewScale);
-  const cardH = Math.round(346 * zoomScale * hoverPreviewScale);
+
+  // GameCard compact has its own fixed dimensions. Do not size the preview from
+  // the small source tile: that made the real card overflow its centered shell.
+  const baseCardW = 228;
+  const baseCardH = 324;
   const pad = 12;
 
-  // Hand cards: anchor cleanly just above so the hand stays exposed for dragging.
-  if (target.source === 'hand') {
-    const centerX = target.rect.left + target.rect.width * 0.5;
-    const left = Math.max(pad, Math.min(vw - cardW - pad, centerX - cardW * 0.5));
-    const top = Math.max(pad, Math.min(vh - cardH - pad, target.rect.top - cardH + 2));
-    return { left, top, zoomScale, cardW, cardH };
-  }
+  // Clamp the visual scale to the viewport while preserving the center point.
+  const maxScale = Math.min((vw - pad * 2) / baseCardW, (vh - pad * 2) / baseCardH);
+  const finalScale = Math.min(Math.max(0.5, hoverPreviewScale), maxScale);
 
-  // Field cards: center the enlarged preview over the hovered card so it reads
-  // as an in-place zoom instead of a separate side panel.
-  const centerX = target.rect.left + target.rect.width * 0.5;
-  const centerY = target.rect.top + target.rect.height * 0.5;
-  const left = Math.max(pad, Math.min(vw - cardW - pad, centerX - cardW * 0.5));
-  const top = Math.max(pad, Math.min(vh - cardH - pad, centerY - cardH * 0.5));
-
-  return { left, top, zoomScale, cardW, cardH };
+  return { cardW: baseCardW, cardH: baseCardH, scale: finalScale };
 }
 
 export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
@@ -141,6 +135,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [isPaused, setIsPaused] = useState(false);
   const [introActive, setIntroActive] = useState(true);
   const [introPhase, setIntroPhase] = useState<'fadein' | 'portraits' | 'summon'>('fadein');
+  const [heroRevealActive, setHeroRevealActive] = useState(false);
   const [resultSnapshot, setResultSnapshot] = useState<BattleGridSnapshot | null>(null);
 
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
@@ -185,7 +180,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     slot: number;
   } | null>(null);
   const [landedHandIdx, setLandedHandIdx] = useState<number | null>(null);
-  const [summonFx, setSummonFx] = useState<{
+  const [summonFxList, setSummonFxList] = useState<Array<{
     key: string;
     x: number;
     y: number;
@@ -193,7 +188,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     h: number;
     color: string;
     secondary: string;
-  } | null>(null);
+  }>>([]);
   const drawFlightRef = useRef<HTMLDivElement | null>(null);
   const handRef = useRef<HTMLDivElement | null>(null);
   const enemyHandRef = useRef<HTMLDivElement | null>(null);
@@ -769,6 +764,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setArenaShake(false);
       setIntroActive(false);
       setIsPaused(false);
+      setHeroRevealActive(true);
+      scheduleTimeout(() => setHeroRevealActive(false), 700);
       // Trigger the initial draw animation for the first hand.
       prevHandRef.current = [];
       setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
@@ -1034,17 +1031,20 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const r = el.getBoundingClientRect();
     const beam = getElementBeamColors(element);
     const key = `summon-fx-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    setSummonFx({
-      key,
-      x: r.left + r.width / 2,
-      y: r.top + r.height / 2,
-      w: r.width,
-      h: r.height,
-      color: beam.color,
-      secondary: beam.secondary,
-    });
+    setSummonFxList((cur) => [
+      ...cur,
+      {
+        key,
+        x: r.left + r.width / 2,
+        y: r.top + r.height / 2,
+        w: r.width,
+        h: r.height,
+        color: beam.color,
+        secondary: beam.secondary,
+      },
+    ]);
     scheduleTimeout(() => {
-      setSummonFx((cur) => (cur && cur.key === key ? null : cur));
+      setSummonFxList((cur) => cur.filter((fx) => fx.key !== key));
     }, 1150);
   };
 
@@ -1543,8 +1543,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     grid.summonsRemaining > 0 &&
     !isPaused;
   const canMoveBoard = phase === 'player' && isDraggingBoard && !isPaused;
-  const hoverPreviewData = hoverPreview ? computeZoomPreviewPosition(hoverPreview, settings.hoverPreviewScale) : { left: 0, top: 0, zoomScale: 1, cardW: 0, cardH: 0 };
-const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverCardW, cardH: hoverCardH } = hoverPreviewData;
+  const heroSummonDurationMs = Math.max(300, settings.heroSummonTransitionMs ?? 1200);
+  const hoverPreviewData = hoverPreview
+    ? computeZoomPreviewPosition(hoverPreview, settings.hoverPreviewScale)
+    : { cardW: 0, cardH: 0, scale: 1 };
+  const { cardW: hoverCardW, cardH: hoverCardH, scale: hoverCardScale } = hoverPreviewData;
 
   // Calculate slot gap based on settings
   const baseGap = settings.slotGapScale || 1.0;
@@ -1663,6 +1666,7 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
             aria-label={`Enemy Hand (${grid.enemyHand.length} cards)`}
           >
             {grid.enemyHand.map((_, idx) => {
+              if (introActive) return null;
               const mid = (grid.enemyHand.length - 1) / 2;
               const hidden = (!!enemyDrawFlight || !!enemySummonFlight) && idx === 0;
               const deg = (idx - mid) * 3.5;
@@ -1718,8 +1722,8 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
             aria-label="Enemy 9-Slot Battlefield Row"
           >
             {grid.enemyBoard.map((unit, idx) =>
-              unit ? (
-                <BattleCardTile
+              (!introActive && unit) ? (
+              <BattleCardTile
                   key={unit.uid}
                   card={unit.card}
                   cachedArtMap={cachedArtMap}
@@ -1738,7 +1742,9 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
                   targetColor={selectedTargetColor}
                   isDraggingActive={isDraggingActive}
                   animState={
-                    hitSlot?.side === 'enemy' && hitSlot.slot === idx
+                    heroRevealActive && idx === 4
+                      ? 'summon'
+                      : hitSlot?.side === 'enemy' && hitSlot.slot === idx
                       ? 'hit'
                       : attackingSlot?.side === 'enemy' && attackingSlot.slot === idx
                       ? 'lunge-down'
@@ -1856,7 +1862,7 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
             aria-label="Player 9-Slot Battlefield Row"
           >
             {grid.playerBoard.map((unit, idx) =>
-              unit ? (
+              (!introActive && unit) ? (
                 <BattleCardTile
                   key={unit.uid}
                   card={unit.card}
@@ -1921,7 +1927,9 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
                     });
                   }}
                   animState={
-                    hitSlot?.side === 'player' && hitSlot.slot === idx
+                    heroRevealActive && idx === 4
+                      ? 'summon'
+                      : hitSlot?.side === 'player' && hitSlot.slot === idx
                       ? 'hit'
                       : attackingSlot?.side === 'player' && attackingSlot.slot === idx
                       ? 'lunge-up'
@@ -1989,33 +1997,43 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
         {/* Cinematic battle-start: fade in, then hero portrait circles, then summon into field */}
         {introActive && (
           <div className="absolute inset-0 z-[70] pointer-events-none [transform-style:preserve-3d]">
-            <div
-              className="absolute inset-0 bg-black"
-              style={{
-                opacity: introPhase === 'fadein' ? 1 : 0.55,
-                transition: `opacity ${Math.max(300, settings.introFadeInMs ?? 1000)}ms ease-out`,
-              }}
-            />
             {(introPhase === 'portraits' || introPhase === 'summon' || introPhase === 'fadein') && (
               <>
                 {/* Enemy hero - top right */}
                 <div
                   className="absolute top-6 right-6 sm:top-10 sm:right-10 flex flex-col items-center"
                   style={{
-                    opacity: introPhase === 'fadein' ? 0 : introPhase === 'summon' ? 0 : 1,
-                    transform: introPhase === 'summon' ? 'translate(0, 40vh) scale(0.12)' : 'translate(0,0) scale(1)',
+                    opacity: introPhase === 'fadein' ? 0 : 1,
+                    transform: introPhase === 'summon' ? 'translate(-40vw, 40vh) scale(0.75)' : 'translate(0,0) scale(1)',
                     transition: `opacity ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
                   }}
                 >
-                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 rounded-full overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
-                    {grid.enemyBoard[4]?.card && (
-                      <FantasyArt
-                        artKey={grid.enemyBoard[4].card.artKey}
-                        customArtUrl={grid.enemyBoard[4].card.customArtUrl}
-                        cachedArtMap={cachedArtMap}
-                        alt={grid.enemyBoard[4].card.name}
-                        className="w-full h-full object-cover"
-                      />
+                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]" style={{ borderRadius: introPhase === 'summon' ? '14px' : '9999px', transition: `border-radius ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in` }}>
+                    {introPhase === 'summon' && grid.enemyBoard[4] ? (
+                      <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.32)' }}>
+                        <BattleCardTile
+                          card={grid.enemyBoard[4].card}
+                          cachedArtMap={cachedArtMap}
+                          variant="hero"
+                          ownerSide="enemy"
+                          currentHealth={grid.enemyBoard[4].currentHealth}
+                          maxHealth={grid.enemyBoard[4].maxHealth}
+                          attackOverride={grid.enemyBoard[4].attack}
+                          isCommander={grid.enemyBoard[4].isCommander}
+                          cardScale={1}
+                          animDurationMs={heroSummonDurationMs}
+                        />
+                      </div>
+                    ) : (
+                      grid.enemyBoard[4]?.card && (
+                        <FantasyArt
+                          artKey={grid.enemyBoard[4].card.artKey}
+                          customArtUrl={grid.enemyBoard[4].card.customArtUrl}
+                          cachedArtMap={cachedArtMap}
+                          alt={grid.enemyBoard[4].card.name}
+                          className="w-full h-full object-cover"
+                        />
+                      )
                     )}
                   </div>
                   <div className="mt-3 font-display text-lg sm:text-xl font-bold tracking-[0.18em] text-amber-200 drop-shadow-[0_0_18px_rgba(251,191,36,0.85)]">
@@ -2026,20 +2044,37 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
                 <div
                   className="absolute bottom-6 left-6 sm:bottom-10 sm:left-10 flex flex-col items-center"
                   style={{
-                    opacity: introPhase === 'fadein' ? 0 : introPhase === 'summon' ? 0 : 1,
-                    transform: introPhase === 'summon' ? 'translate(0, -40vh) scale(0.12)' : 'translate(0,0) scale(1)',
+                    opacity: introPhase === 'fadein' ? 0 : 1,
+                    transform: introPhase === 'summon' ? 'translate(40vw, -40vh) scale(0.75)' : 'translate(0,0) scale(1)',
                     transition: `opacity ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
                   }}
                 >
-                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 rounded-full overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
-                    {grid.playerBoard[4]?.card && (
-                      <FantasyArt
-                        artKey={grid.playerBoard[4].card.artKey}
-                        customArtUrl={grid.playerBoard[4].card.customArtUrl}
-                        cachedArtMap={cachedArtMap}
-                        alt={grid.playerBoard[4].card.name}
-                        className="w-full h-full object-cover"
-                      />
+                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]" style={{ borderRadius: introPhase === 'summon' ? '14px' : '9999px', transition: `border-radius ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in` }}>
+                    {introPhase === 'summon' && grid.playerBoard[4] ? (
+                      <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.32)' }}>
+                        <BattleCardTile
+                          card={grid.playerBoard[4].card}
+                          cachedArtMap={cachedArtMap}
+                          variant="hero"
+                          ownerSide="player"
+                          currentHealth={grid.playerBoard[4].currentHealth}
+                          maxHealth={grid.playerBoard[4].maxHealth}
+                          attackOverride={grid.playerBoard[4].attack}
+                          isCommander={grid.playerBoard[4].isCommander}
+                          cardScale={1}
+                          animDurationMs={heroSummonDurationMs}
+                        />
+                      </div>
+                    ) : (
+                      grid.playerBoard[4]?.card && (
+                        <FantasyArt
+                          artKey={grid.playerBoard[4].card.artKey}
+                          customArtUrl={grid.playerBoard[4].card.customArtUrl}
+                          cachedArtMap={cachedArtMap}
+                          alt={grid.playerBoard[4].card.name}
+                          className="w-full h-full object-cover"
+                        />
+                      )
                     )}
                   </div>
                   <div className="mt-3 font-display text-lg sm:text-xl font-bold tracking-[0.18em] text-amber-200 drop-shadow-[0_0_18px_rgba(251,191,36,0.85)]">
@@ -2114,6 +2149,7 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
           aria-label={`Player Hand (${grid.playerHand.length} cards)`}
         >
           {grid.playerHand.map((card, idx) => {
+            if (introActive) return null;
             const handCount = grid.playerHand.length;
             const { deg, lift } = handFanPose(idx, handCount);
             // Balanced overlap: no crowding for small hands, progressive overlap for large ones.
@@ -2297,8 +2333,9 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
       )}
 
       {/* IN-PLACE 3D ZOOMED HOVER CARD PREVIEW (1s hand / 2s field dwell, fade in/out) */}
-      {hoverPreview && phase === 'player' && !isPaused && !resultSnapshot && (
-        <div
+      {hoverPreview && phase === 'player' && !isPaused && !resultSnapshot &&
+        createPortal(
+          <div
           data-testid="hover-card-preview"
           onMouseEnter={() => {
             if (hoverCloseTimerRef.current !== null) {
@@ -2366,11 +2403,11 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
             setDragSource(null);
           }}
           style={{
-            left: `${hoverLeft}px`,
-            top: `${hoverTop}px`,
+            left: '50%',
+            top: '50%',
             width: `${hoverCardW}px`,
             height: `${hoverCardH}px`,
-            transform: `scale(${hoverZoomScale})`,
+            transform: `translate(-50%, -50%) scale(${hoverCardScale})`,
             transformOrigin: 'center center',
             opacity: hoverPreviewVisible ? 1 : 0,
             transition: `opacity ${
@@ -2401,8 +2438,9 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
             effectOpen={Boolean(effectOpenKeys[hoverPreview.key])}
             onToggleEffect={() => toggleEffectKey(hoverPreview.key)}
           />
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* FLYING CARD DRAW OVERLAY (deck -> 3D flip arc -> hand) */}
       {drawFlight && (
@@ -2487,7 +2525,7 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
       )}
 
       {/* 3D SUMMONING PORTAL & RIFT OVERLAY */}
-      {summonFx && (
+      {summonFxList.map((summonFx) => (
         <div
           key={summonFx.key}
           className="pointer-events-none fixed z-[45]"
@@ -2580,7 +2618,7 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
             })}
           </div>
         </div>
-      )}
+      ))}
 
       {/* PAUSE MODAL */}
       {isPaused && !resultSnapshot && !introActive && (
@@ -2773,14 +2811,10 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
 
       {/* RIGHT-CLICK CARD PREVIEW — enlarged in place, following the source card */}
       {inspectedCardPreview && (() => {
-        const r = inspectedCardPreview.rect;
         const cardW = Math.round(228 * settings.rightClickPreviewScale);
         const cardH = Math.round(324 * settings.rightClickPreviewScale);
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const pad = 12;
-        const left = Math.max(pad, Math.min(vw - cardW - pad, r.left + r.width / 2 - cardW / 2));
-        const top = Math.max(pad, Math.min(vh - cardH - pad, r.top + r.height / 2 - cardH / 2));
+        // Right-click previews are modal inspections: keep the card centered in
+        // the viewport so changing its size never moves its visual center.
         return (
           <div
             data-testid="right-click-card-preview"
@@ -2799,12 +2833,12 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
               onClick={(e) => e.stopPropagation()}
               className="absolute animate-scale-in"
               style={{
-                left: `${left}px`,
-                top: `${top}px`,
+                left: '50%',
+                top: '50%',
                 width: `${cardW}px`,
                 height: `${cardH}px`,
                 transform:
-                  'perspective(920px) rotateX(-5deg) rotateY(7deg) translateZ(24px) scale(1.06)',
+                  'translate(-50%, -50%) perspective(920px) rotateX(-5deg) rotateY(7deg) translateZ(24px) scale(1.06)',
                 transformOrigin: 'center center',
                 filter: 'drop-shadow(0 26px 44px rgba(0,0,0,0.88))',
               }}

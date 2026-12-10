@@ -79,7 +79,9 @@ interface BattleCardTileProps {
   isDragOrigin?: boolean;
   canAcceptDrop?: boolean;
   isDraggingActive?: boolean;
-  animState?: 'idle' | 'hit' | 'lunge-up' | 'lunge-down';
+  animState?: 'idle' | 'hit' | 'lunge-up' | 'lunge-down' | 'summon';
+  /** Duration for the summon slam animation. */
+  animDurationMs?: number;
   effectOpen?: boolean;
   draggable?: boolean;
   onDragStart?: (e: React.DragEvent<HTMLDivElement>) => void;
@@ -118,6 +120,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   canAcceptDrop = false,
   isDraggingActive = false,
   animState = 'idle',
+  animDurationMs,
   effectOpen = false,
   draggable = false,
   onDragStart,
@@ -199,6 +202,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       ? 'animate-lunge-up'
       : animState === 'lunge-down'
       ? 'animate-lunge-down'
+      : animState === 'summon'
+      ? 'animate-card-slam'
       : '';
 
   // Only cards that can actually be played/moved right now may be grabbed & rotated.
@@ -411,7 +416,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         } ${fieldHoverZoom ? 'z-50' : ''} ${isSpent ? 'opacity-80 saturate-[0.78]' : ''} ${
           draggable ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
-        style={{ width: `${scaledWidth}px`, height: `${scaledHeight}px` }}
+        style={{
+          width: `${scaledWidth}px`,
+          height: `${scaledHeight}px`,
+          ...(animDurationMs ? { '--card-slam-duration': `${animDurationMs}ms` } : {}),
+        } as React.CSSProperties}
       >
         {/* 3D Tabletop Contact Shadow Plate */}
         <div
@@ -999,7 +1008,10 @@ export const EmptyBoardSlot: React.FC<{
           ? 'bg-gradient-to-b from-[#342619] to-[#1b140e] border-2 border-amber-300/95 shadow-[0_5px_0_#1a140f,0_0_18px_rgba(251,191,36,0.48),inset_0_4px_14px_rgba(0,0,0,0.85)] hover:-translate-y-1 hover:scale-[1.03]'
           : 'bg-gradient-to-b from-[#292019] to-[#130f0c] border-2 border-[#6e5437]/90 shadow-[0_5px_0_#120e0b,inset_0_5px_14px_rgba(0,0,0,0.92),0_10px_18px_rgba(0,0,0,0.78)]'
       }`}
-      style={{ width: `${slotWidth}px`, height: `${slotHeight}px` }}
+      style={{
+        width: `${slotWidth}px`,
+        height: `${slotHeight}px`,
+      } as React.CSSProperties}
     >
       {/* Corner Bronze Studs */}
       <span className="pointer-events-none absolute top-1 left-1 w-1 h-1 rounded-full bg-amber-300/70" />

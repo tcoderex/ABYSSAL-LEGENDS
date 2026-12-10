@@ -108,13 +108,33 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
     x: typeof window !== 'undefined' ? window.innerWidth / 2 : 0,
     y: typeof window !== 'undefined' ? window.innerHeight / 2 : 0,
   }));
+  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0;
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
 
-  // Update position to center when opening in battle mode
+  // Update position to center when opening in battle mode,
+  // and follow mouse when scrolling so it doesn't disappear
   useEffect(() => {
     if (isOpen && battleMode) {
-      setPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+      const handleScroll = () => {
+        setPosition({
+          x: window.innerWidth / 2,
+          y: window.innerHeight / 2,
+        });
+      };
+      const handleResize = () => {
+        setPosition({
+          x: window.innerWidth / 2,
+          y: window.innerHeight / 2,
+        });
+      };
+      window.addEventListener('scroll', handleScroll, { passive: true });
+      window.addEventListener('resize', handleResize);
+      return () => {
+        window.removeEventListener('scroll', handleScroll);
+        window.removeEventListener('resize', handleResize);
+      };
     }
   }, [isOpen, battleMode]);
 
@@ -202,6 +222,14 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       aria-labelledby="options-modal-title"
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
+      style={{
+        scrollBehavior: 'auto',
+        // Constrain modal position to viewport when in battle mode
+        ...(battleMode && {
+          left: Math.max(0, Math.min(position.x - 230, viewportWidth - 460)),
+          top: Math.max(0, Math.min(position.y - 230, viewportHeight - 680)),
+        }),
+      }}
     >
       <div
         className={`relative w-full max-w-[460px] my-auto fantasy-panel rounded-xl p-5 sm:p-6 text-[#f3ead8] max-h-[calc(100vh-2rem)] overflow-y-auto overscroll-contain ${
@@ -228,18 +256,20 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
         <span className="pointer-events-none absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full bg-cyan-400 border border-cyan-100 shadow-[0_0_8px_#22d3ee]" />
         <span className="pointer-events-none absolute bottom-2 right-2 w-2.5 h-2.5 rounded-full bg-cyan-400 border border-cyan-100 shadow-[0_0_8px_#22d3ee]" />
 
-        {/* Close (X) button */}
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.playClick();
-            onClose();
-          }}
-          aria-label="Close options"
-          className="fixed top-3 right-3 z-[10000] w-8 h-8 rounded flex items-center justify-center bg-gradient-to-b from-[#99382f] to-[#631e18] border border-[#d69f5c] text-amber-100 hover:brightness-115 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        {/* Keep the close control inside the panel and visible while this panel scrolls. */}
+        <div className="sticky top-0 z-[10000] -mx-2 -mt-2 mb-1 flex h-8 justify-end pointer-events-none">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClick();
+              onClose();
+            }}
+            aria-label="Close options"
+            className="pointer-events-auto w-8 h-8 rounded flex items-center justify-center bg-gradient-to-b from-[#99382f] to-[#631e18] border border-[#d69f5c] text-amber-100 hover:brightness-115 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-lg"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Draggable handle indicator in battle mode */}
         {battleMode && (
@@ -900,7 +930,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 <span>FASTER</span>
                 <span>SLOWER</span>
               </div>
-            </div>
+            </div>
           </OptionsSection>
 
           {/* ADMIN Toggle Section */}
