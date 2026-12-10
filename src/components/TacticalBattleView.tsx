@@ -96,7 +96,8 @@ function mapElementToVfx(element: CardData['element']): SkillVfxType {
 
 function computeZoomPreviewPosition(
   target: HoverPreviewTarget,
-  hoverPreviewScale: number
+  hoverPreviewScale: number,
+  positionMode: GameSettings['previewPositionMode']
 ) {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
@@ -110,8 +111,22 @@ function computeZoomPreviewPosition(
   // Clamp the visual scale to the viewport while preserving the center point.
   const maxScale = Math.min((vw - pad * 2) / baseCardW, (vh - pad * 2) / baseCardH);
   const finalScale = Math.min(Math.max(0.5, hoverPreviewScale), maxScale);
+  const sourceCenterX = target.rect.left + target.rect.width / 2;
+  const sourceCenterY = target.rect.top + target.rect.height / 2;
+  const desiredCenterX = positionMode === 'follow-card' ? sourceCenterX : vw / 2;
+  const desiredCenterY = positionMode === 'follow-card' ? sourceCenterY : vh / 2;
+  const renderedWidth = baseCardW * finalScale;
+  const renderedHeight = baseCardH * finalScale;
+  const centerX = Math.max(
+    renderedWidth / 2 + pad,
+    Math.min(vw - renderedWidth / 2 - pad, desiredCenterX)
+  );
+  const centerY = Math.max(
+    renderedHeight / 2 + pad,
+    Math.min(vh - renderedHeight / 2 - pad, desiredCenterY)
+  );
 
-  return { cardW: baseCardW, cardH: baseCardH, scale: finalScale };
+  return { cardW: baseCardW, cardH: baseCardH, scale: finalScale, centerX, centerY };
 }
 
 export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
@@ -134,7 +149,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [phase, setPhase] = useState<'player' | 'enemy'>('player');
   const [isPaused, setIsPaused] = useState(false);
   const [introActive, setIntroActive] = useState(true);
-  const [introPhase, setIntroPhase] = useState<'fadein' | 'portraits' | 'summon'>('fadein');
+  const [introPhase, setIntroPhase] = useState<'fadein' | 'portraits' | 'transform' | 'summon'>('fadein');
   const [heroRevealActive, setHeroRevealActive] = useState(false);
   const [resultSnapshot, setResultSnapshot] = useState<BattleGridSnapshot | null>(null);
 
@@ -745,6 +760,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   useEffect(() => {
     const fadeInMs = Math.max(300, settings.introFadeInMs ?? 1000);
     const portraitMs = Math.max(1000, settings.heroPortraitShowMs ?? 3000);
+    const transformMs = Math.max(300, settings.heroCardTransformMs ?? 700);
     const summonMs = Math.max(300, settings.heroSummonTransitionMs ?? 1200);
     setIntroActive(true);
     setIntroPhase('fadein');
@@ -753,14 +769,17 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setIntroPhase('portraits');
     }, fadeInMs);
     const t2 = window.setTimeout(() => {
+      setIntroPhase('transform');
+    }, fadeInMs + portraitMs);
+    const t3 = window.setTimeout(() => {
       setIntroPhase('summon');
       setArenaShake(true);
       const pHero = grid.playerBoard[4];
       const eHero = grid.enemyBoard[4];
       if (pHero) spawnSummonPortal('player', 4, pHero.card.element);
       if (eHero) spawnSummonPortal('enemy', 4, eHero.card.element);
-    }, fadeInMs + portraitMs);
-    const t3 = window.setTimeout(() => {
+    }, fadeInMs + portraitMs + transformMs);
+    const t4 = window.setTimeout(() => {
       setArenaShake(false);
       setIntroActive(false);
       setIsPaused(false);
@@ -769,11 +788,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       // Trigger the initial draw animation for the first hand.
       prevHandRef.current = [];
       setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
-    }, fadeInMs + portraitMs + summonMs);
+    }, fadeInMs + portraitMs + transformMs + summonMs);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
+      clearTimeout(t4);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1545,9 +1565,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const canMoveBoard = phase === 'player' && isDraggingBoard && !isPaused;
   const heroSummonDurationMs = Math.max(300, settings.heroSummonTransitionMs ?? 1200);
   const hoverPreviewData = hoverPreview
-    ? computeZoomPreviewPosition(hoverPreview, settings.hoverPreviewScale)
-    : { cardW: 0, cardH: 0, scale: 1 };
-  const { cardW: hoverCardW, cardH: hoverCardH, scale: hoverCardScale } = hoverPreviewData;
+    ? computeZoomPreviewPosition(hoverPreview, settings.hoverPreviewScale, settings.previewPositionMode)
+    : { cardW: 0, cardH: 0, scale: 1, centerX: 0, centerY: 0 };
+  const {
+    cardW: hoverCardW,
+    cardH: hoverCardH,
+    scale: hoverCardScale,
+    centerX: hoverCenterX,
+    centerY: hoverCenterY,
+  } = hoverPreviewData;
 
   // Calculate slot gap based on settings
   const baseGap = settings.slotGapScale || 1.0;
@@ -1580,6 +1606,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             'radial-gradient(circle at 50% 48%, rgba(8,10,14,0.12) 0%, rgba(7,8,11,0.74) 100%)',
         }}
       />
+
+      {/* Real adjustable battle-start fade, separate from the hero portrait timing. */}
+      {introActive && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[65] bg-[#050609]"
+          style={{
+            opacity: introPhase === 'fadein' ? 1 : 0,
+            transition: `opacity ${Math.max(300, settings.introFadeInMs ?? 1000)}ms ease-out`,
+          }}
+        />
+      )}
 
       {/* Atmospheric Cavern Torchlight Rim Glows */}
       <div
@@ -1997,7 +2035,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         {/* Cinematic battle-start: fade in, then hero portrait circles, then summon into field */}
         {introActive && (
           <div className="absolute inset-0 z-[70] pointer-events-none [transform-style:preserve-3d]">
-            {(introPhase === 'portraits' || introPhase === 'summon' || introPhase === 'fadein') && (
+            {(introPhase === 'portraits' || introPhase === 'transform' || introPhase === 'summon' || introPhase === 'fadein') && (
               <>
                 {/* Enemy hero - top right */}
                 <div
@@ -2005,11 +2043,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   style={{
                     opacity: introPhase === 'fadein' ? 0 : 1,
                     transform: introPhase === 'summon' ? 'translate(-40vw, 40vh) scale(0.75)' : 'translate(0,0) scale(1)',
-                    transition: `opacity ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
+                    transition: `opacity ${Math.max(300, settings.introFadeInMs ?? 1000)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
                   }}
                 >
-                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]" style={{ borderRadius: introPhase === 'summon' ? '14px' : '9999px', transition: `border-radius ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in` }}>
-                    {introPhase === 'summon' && grid.enemyBoard[4] ? (
+                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]" style={{ borderRadius: introPhase === 'portraits' || introPhase === 'fadein' ? '9999px' : '14px', transition: `border-radius ${Math.max(300, settings.heroCardTransformMs ?? 700)}ms ease-in` }}>
+                    {(introPhase === 'transform' || introPhase === 'summon') && grid.enemyBoard[4] ? (
                       <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.32)' }}>
                         <BattleCardTile
                           card={grid.enemyBoard[4].card}
@@ -2046,11 +2084,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   style={{
                     opacity: introPhase === 'fadein' ? 0 : 1,
                     transform: introPhase === 'summon' ? 'translate(40vw, -40vh) scale(0.75)' : 'translate(0,0) scale(1)',
-                    transition: `opacity ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
+                    transition: `opacity ${Math.max(300, settings.introFadeInMs ?? 1000)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
                   }}
                 >
-                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]" style={{ borderRadius: introPhase === 'summon' ? '14px' : '9999px', transition: `border-radius ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in` }}>
-                    {introPhase === 'summon' && grid.playerBoard[4] ? (
+                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]" style={{ borderRadius: introPhase === 'portraits' || introPhase === 'fadein' ? '9999px' : '14px', transition: `border-radius ${Math.max(300, settings.heroCardTransformMs ?? 700)}ms ease-in` }}>
+                    {(introPhase === 'transform' || introPhase === 'summon') && grid.playerBoard[4] ? (
                       <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.32)' }}>
                         <BattleCardTile
                           card={grid.playerBoard[4].card}
@@ -2403,8 +2441,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             setDragSource(null);
           }}
           style={{
-            left: '50%',
-            top: '50%',
+            left: `${hoverCenterX}px`,
+            top: `${hoverCenterY}px`,
             width: `${hoverCardW}px`,
             height: `${hoverCardH}px`,
             transform: `translate(-50%, -50%) scale(${hoverCardScale})`,
@@ -2811,11 +2849,27 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
       {/* RIGHT-CLICK CARD PREVIEW — enlarged in place, following the source card */}
       {inspectedCardPreview && (() => {
-        const cardW = Math.round(228 * settings.rightClickPreviewScale);
-        const cardH = Math.round(324 * settings.rightClickPreviewScale);
-        // Right-click previews are modal inspections: keep the card centered in
-        // the viewport so changing its size never moves its visual center.
-        return (
+        const baseCardW = 228;
+        const baseCardH = 324;
+        const previewPosition = computeZoomPreviewPosition(
+          {
+            key: inspectedCardPreview.key,
+            card: inspectedCardPreview.card,
+            currentHealth: inspectedCardPreview.currentHealth,
+            maxHealth: inspectedCardPreview.maxHealth,
+            attack: inspectedCardPreview.attack,
+            source: 'player-board',
+            index: 0,
+            rect: inspectedCardPreview.rect,
+          },
+          settings.rightClickPreviewScale,
+          settings.previewPositionMode
+        );
+
+        // Render directly under body and scale around the exact viewport center.
+        // This prevents app/arena transforms and size changes from shifting the
+        // right-click preview toward the upper-left.
+        return createPortal(
           <div
             data-testid="right-click-card-preview"
             role="dialog"
@@ -2826,19 +2880,19 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               e.preventDefault();
               setInspectedCardPreview(null);
             }}
-            className="fixed inset-0 z-50 cursor-pointer pointer-events-auto"
+            className="fixed inset-0 z-[100] cursor-pointer pointer-events-auto"
             style={{ background: 'rgba(0,0,0,0.28)' }}
           >
             <div
               onClick={(e) => e.stopPropagation()}
               className="absolute animate-scale-in"
               style={{
-                left: '50%',
-                top: '50%',
-                width: `${cardW}px`,
-                height: `${cardH}px`,
+                left: `${previewPosition.centerX}px`,
+                top: `${previewPosition.centerY}px`,
+                width: `${baseCardW}px`,
+                height: `${baseCardH}px`,
                 transform:
-                  'translate(-50%, -50%) perspective(920px) rotateX(-5deg) rotateY(7deg) translateZ(24px) scale(1.06)',
+                  `translate(-50%, -50%) scale(${previewPosition.scale}) perspective(920px) rotateX(-5deg) rotateY(7deg) translateZ(24px)`,
                 transformOrigin: 'center center',
                 filter: 'drop-shadow(0 26px 44px rgba(0,0,0,0.88))',
               }}
@@ -2857,7 +2911,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 onToggleEffect={() => toggleEffectKey(inspectedCardPreview.key)}
               />
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
     </div>

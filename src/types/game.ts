@@ -184,6 +184,8 @@ export interface GameSettings {
   rightClickPreviewScale: number;
   /** Scale multiplier for hover card preview. Default 1.0. Range 0.5 to 2.0. */
   hoverPreviewScale: number;
+  /** Position mode shared by hover and right-click previews. */
+  previewPositionMode: 'center' | 'follow-card';
   /** Base delay (ms) between AI control actions. Default 520. Higher is slower. */
   aiControlSpeedMs: number;
   /** Base delay (ms) for AI summon decisions after a draw. Default 520. */
@@ -206,7 +208,9 @@ export interface GameSettings {
   introFadeInMs: number;
   /** How long (ms) the hero portrait circles stay on screen before summoning. Default 3000. */
   heroPortraitShowMs: number;
-  /** Duration (ms) of the transition that summons both heroes from the portrait circles into the field. Default 1200. */
+  /** Duration (ms) of the hero portrait-to-full-card transformation. Default 700. */
+  heroCardTransformMs: number;
+  /** Duration (ms) of the transition that summons both heroes from the portrait cards into the field. Default 1200. */
   heroSummonTransitionMs: number;
   /** Horizontal offset (px) of the start-combat 3D text on the field. Default 0. Range -400 to 400. */
   introTextOffsetX: number;

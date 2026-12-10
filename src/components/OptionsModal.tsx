@@ -562,6 +562,41 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               </div>
 
               <div className="mt-4 pt-4 border-t border-[#3b2d1f]">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">PREVIEW POSITION</span>
+                  <span className="font-mono-nums text-[10px] font-bold text-amber-200">
+                    {settings.previewPositionMode === 'follow-card' ? 'FOLLOW CARD' : 'CENTER SCREEN'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={settings.previewPositionMode === 'center'}
+                    onClick={() => onUpdateSettings({ ...settings, previewPositionMode: 'center' })}
+                    className={`py-2 px-2 rounded-lg border text-[10px] font-display font-bold tracking-wider cursor-pointer transition-colors ${
+                      settings.previewPositionMode === 'center'
+                        ? 'bg-amber-900/70 border-amber-400/70 text-amber-100'
+                        : 'bg-[#251f1b] border-[#5f4b32] text-[#a99a82] hover:border-[#8e6e43]'
+                    }`}
+                  >
+                    CENTER SCREEN
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={settings.previewPositionMode === 'follow-card'}
+                    onClick={() => onUpdateSettings({ ...settings, previewPositionMode: 'follow-card' })}
+                    className={`py-2 px-2 rounded-lg border text-[10px] font-display font-bold tracking-wider cursor-pointer transition-colors ${
+                      settings.previewPositionMode === 'follow-card'
+                        ? 'bg-amber-900/70 border-amber-400/70 text-amber-100'
+                        : 'bg-[#251f1b] border-[#5f4b32] text-[#a99a82] hover:border-[#8e6e43]'
+                    }`}
+                  >
+                    FOLLOW CARD
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-[#3b2d1f]">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">RIGHT-CLICK PREVIEW SIZE</span>
                   <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.rightClickPreviewScale * 100)}%</span>
@@ -888,8 +923,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             isOpen={isSectionOpen('battle-start-intro')}
             onToggle={() => handleToggleSection('battle-start-intro')}
           >
-                        <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
-              Cinematic intro at the start of a battle: the view fades in, both heroes appear as large portrait circles (enemy top-right, you bottom-left) for a few seconds, then summon from those circles into the field, then the first hand is dealt. Lower values are faster.
+            <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+              Cinematic intro: the battlefield fades in, both heroes appear as portrait circles, transform into full cards, then travel into the field and summon. Lower values are faster.
             </p>
             <FadeSlider
               label="FADE IN SPEED"
@@ -902,6 +937,20 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             <div className="flex justify-between text-[10px] text-[#a99a82]">
               <span>FASTER</span>
               <span>SLOWER</span>
+            </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <FadeSlider
+                label="HERO CARD TRANSFORM"
+                value={settings.heroCardTransformMs}
+                min={300}
+                max={3000}
+                step={50}
+                onChange={(value) => onUpdateSettings({ ...settings, heroCardTransformMs: value })}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>FASTER</span>
+                <span>SLOWER</span>
+              </div>
             </div>
             <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
               <FadeSlider
