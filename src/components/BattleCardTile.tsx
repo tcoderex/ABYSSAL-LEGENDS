@@ -961,6 +961,8 @@ export const EmptyBoardSlot: React.FC<{
   isDraggingActive?: boolean;
   onClick?: () => void;
   onDropCard?: (e: React.DragEvent<HTMLButtonElement>) => void;
+  monsterSlotScale?: number;
+  heroSlotScale?: number;
 }> = ({
   slotNumber,
   side,
@@ -970,20 +972,31 @@ export const EmptyBoardSlot: React.FC<{
   isDraggingActive = false,
   onClick,
   onDropCard,
+  monsterSlotScale = 1.0,
+  heroSlotScale = 1.0,
 }) => {
   const [dragOver, setDragOver] = useState(false);
-  const slotSize = isCenterHeroSlot ? HERO_SLOT_SIZE : MONSTER_SLOT_SIZE;
   const canInteract = canSummonHere || dropMode !== 'none';
+
+  // Scale empty slot to match filled card dimensions so the layout stays
+  // consistent as monsters are summoned into empty slots.
+  const slotWidth = isCenterHeroSlot
+    ? Math.round(BASE_HERO_WIDTH * heroSlotScale)
+    : Math.round(BASE_MONSTER_WIDTH * monsterSlotScale);
+  const slotHeight = isCenterHeroSlot
+    ? Math.round(BASE_HERO_HEIGHT * heroSlotScale)
+    : Math.round(BASE_MONSTER_HEIGHT * monsterSlotScale);
 
   const innerRune = (
     <div
-      className={`${slotSize} relative rounded-[10px] p-1 sm:p-1.5 transition-all duration-150 flex items-center justify-center [transform-style:preserve-3d] ${
+      className={`relative rounded-[10px] p-1 sm:p-1.5 transition-all duration-150 flex items-center justify-center [transform-style:preserve-3d] shrink-0 ${
         dragOver
           ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-2 border-amber-200 shadow-[0_6px_0_#1c140e,0_0_26px_rgba(253,224,71,0.82),inset_0_2px_10px_rgba(251,191,36,0.3)] -translate-y-1.5 scale-[1.04]'
           : canInteract
           ? 'bg-gradient-to-b from-[#342619] to-[#1b140e] border-2 border-amber-300/95 shadow-[0_5px_0_#1a140f,0_0_18px_rgba(251,191,36,0.48),inset_0_4px_14px_rgba(0,0,0,0.85)] hover:-translate-y-1 hover:scale-[1.03]'
           : 'bg-gradient-to-b from-[#292019] to-[#130f0c] border-2 border-[#6e5437]/90 shadow-[0_5px_0_#120e0b,inset_0_5px_14px_rgba(0,0,0,0.92),0_10px_18px_rgba(0,0,0,0.78)]'
       }`}
+      style={{ width: `${slotWidth}px`, height: `${slotHeight}px` }}
     >
       {/* Corner Bronze Studs */}
       <span className="pointer-events-none absolute top-1 left-1 w-1 h-1 rounded-full bg-amber-300/70" />

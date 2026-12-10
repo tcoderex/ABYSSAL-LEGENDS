@@ -1504,6 +1504,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     slotNumber={idx + 1}
                     side="enemy"
                     isCenterHeroSlot={idx === 4}
+                    monsterSlotScale={settings.monsterSlotScale}
+                    heroSlotScale={settings.heroSlotScale}
                     isDraggingActive={isDraggingActive}
                   />
                 </div>
@@ -1681,6 +1683,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     isCenterHeroSlot={idx === 4}
                     canSummonHere={canSummon}
                     dropMode={canMoveBoard ? 'move' : canSummon ? 'summon' : 'none'}
+                    monsterSlotScale={settings.monsterSlotScale}
+                    heroSlotScale={settings.heroSlotScale}
                     isDraggingActive={isDraggingActive}
                     onClick={() => handleSummonToSlot(idx)}
                     onDropCard={(e) => handleDropOnPlayerSlot(idx, e)}
