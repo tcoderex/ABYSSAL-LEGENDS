@@ -606,6 +606,7 @@ export const DEFAULT_OPTIONS_SECTIONS_OPEN: Record<string, boolean> = {
   'card-preview-timing': true,
   'fade-options': false,
   'speed-draw-card': false,
+  'ai-control-speed': false,
   admin: true,
 };
 
@@ -632,6 +633,11 @@ export const DEFAULT_SETTINGS: GameSettings = {
   deckScale: 1.0,
   graveyardScale: 1.0,
   slotGapScale: 1.0,
+  aiControlSpeedMs: 520,
+  aiSummonDelayMs: 520,
+  aiAttackDelayMs: 560,
+  aiTransitionDelayMs: 420,
+  cardDragSpeedMs: 450,
   optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
 };
 
@@ -672,6 +678,11 @@ export function loadPersistedSettings(): GameSettings {
       deckScale: Math.max(0.6, Math.min(1.5, parsed.deckScale ?? 1.0)),
       graveyardScale: Math.max(0.6, Math.min(1.5, parsed.graveyardScale ?? 1.0)),
       slotGapScale: Math.max(0.5, Math.min(2.0, parsed.slotGapScale ?? 1.0)),
+      aiControlSpeedMs: clampNumber(parsed.aiControlSpeedMs ?? 520, 200, 2000),
+      aiSummonDelayMs: clampNumber(parsed.aiSummonDelayMs ?? 520, 100, 3000),
+      aiAttackDelayMs: clampNumber(parsed.aiAttackDelayMs ?? 560, 100, 3000),
+      aiTransitionDelayMs: clampNumber(parsed.aiTransitionDelayMs ?? 420, 100, 3000),
+      cardDragSpeedMs: clampNumber(parsed.cardDragSpeedMs ?? 450, 100, 1500),
       optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
     };
   } catch {

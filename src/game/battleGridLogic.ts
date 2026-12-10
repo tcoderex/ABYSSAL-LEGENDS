@@ -209,16 +209,19 @@ export function summonCardToSlot(
   side: 'player' | 'enemy',
   handIndex: number,
   slotIndex: number,
-  uid: string
+  uid: string,
+  skipDraw: boolean = false
 ): {
   nextState: BattleGridState;
   summoned: boolean;
   events: GridCombatHitEvent[];
   /** Number of cards drawn by this summon (on-summon draw effect). */
   drawn: number;
+  /** Intended draw count when skipDraw is true (so callers can draw sequentially). */
+  intendedDraw: number;
 } {
   if (slotIndex < 0 || slotIndex >= GRID_SLOT_COUNT) {
-    return { nextState: state, summoned: false, events: [], drawn: 0 };
+    return { nextState: state, summoned: false, events: [], drawn: 0, intendedDraw: 0 };
   }
 
   const hand = side === 'player' ? state.playerHand : state.enemyHand;
@@ -228,13 +231,13 @@ export function summonCardToSlot(
     side === 'player' ? [...state.enemyGraveyard] : [...state.playerGraveyard];
 
   if (handIndex < 0 || handIndex >= hand.length) {
-    return { nextState: state, summoned: false, events: [], drawn: 0 };
+    return { nextState: state, summoned: false, events: [], drawn: 0, intendedDraw: 0 };
   }
   if (side === 'player' && state.summonsRemaining <= 0) {
-    return { nextState: state, summoned: false, events: [], drawn: 0 };
+    return { nextState: state, summoned: false, events: [], drawn: 0, intendedDraw: 0 };
   }
   if (board[slotIndex] !== null) {
-    return { nextState: state, summoned: false, events: [], drawn: 0 };
+    return { nextState: state, summoned: false, events: [], drawn: 0, intendedDraw: 0 };
   }
 
   const card = hand[handIndex];
@@ -245,11 +248,12 @@ export function summonCardToSlot(
   // On-Summon draw effect (ORACLE WYRM draws 3 cards). Respects the hand limit.
   const sourceDeck = side === 'player' ? state.playerDeck : state.enemyDeck;
   const roomInHand = Math.max(0, MAX_HAND_SIZE - nextHand.length);
-  const drawCount = Math.min(
+  const intendedDrawCount = Math.min(
     Math.max(0, Math.floor(card.drawOnSummon ?? 0)),
     sourceDeck.length,
     roomInHand
   );
+  const drawCount = skipDraw ? 0 : intendedDrawCount;
   // Sequential draws put the last drawn card first, matching drawCardForSide.
   const drawnCards = sourceDeck.slice(0, drawCount).reverse();
   const handAfterDraw = [...drawnCards, ...nextHand];
@@ -336,7 +340,7 @@ export function summonCardToSlot(
     enemiesDefeated: state.enemiesDefeated + killsAcc,
   };
 
-  return { nextState, summoned: true, events, drawn: drawCount };
+  return { nextState, summoned: true, events, drawn: drawCount, intendedDraw: intendedDrawCount };
 }
 
 export function moveOrSwapBoardUnit(

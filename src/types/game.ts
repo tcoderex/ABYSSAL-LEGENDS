@@ -178,6 +178,16 @@ export interface GameSettings {
   graveyardScale: number;
   /** Scale multiplier for slot gap spacing. Default 1.0. Range 0.5 to 2.0. */
   slotGapScale: number;
+  /** Base delay (ms) between AI control actions. Default 520. Higher is slower. */
+  aiControlSpeedMs: number;
+  /** Base delay (ms) for AI summon decisions after a draw. Default 520. */
+  aiSummonDelayMs: number;
+  /** Base delay (ms) between AI attacks. Default 560. */
+  aiAttackDelayMs: number;
+  /** Base delay (ms) for AI turn transitions (end turn / return turn). Default 420. */
+  aiTransitionDelayMs: number;
+  /** Flight time (ms) of the card the enemy drags from hand to field when summoning. Default 450. */
+  cardDragSpeedMs: number;
   /** Open/closed state of each collapsible Options block, saved by block id. */
   optionsSectionsOpen: Record<string, boolean>;
 }

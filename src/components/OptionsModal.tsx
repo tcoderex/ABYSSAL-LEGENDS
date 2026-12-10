@@ -648,6 +648,22 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             </div>
             <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
               <FadeSlider
+                label="CARD DRAG SPEED (ENEMY)"
+                value={settings.cardDragSpeedMs}
+                min={100}
+                max={1500}
+                step={50}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, cardDragSpeedMs: value })
+                }
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>FASTER</span>
+                <span>SLOWER</span>
+              </div>
+            </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <FadeSlider
                 label="HAND SPREAD SPEED"
                 value={settings.handSpreadSpeedMs}
                 min={400}
@@ -655,6 +671,81 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 step={100}
                 onChange={(value) =>
                   onUpdateSettings({ ...settings, handSpreadSpeedMs: value })
+                }
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>FASTER</span>
+                <span>SLOWER</span>
+              </div>
+            </div>
+          </OptionsSection>
+
+          {/* AI CONTROL SPEED Section */}
+          <OptionsSection
+            title="AI CONTROL SPEED"
+            icon={<Sparkles className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('ai-control-speed')}
+            onToggle={() => handleToggleSection('ai-control-speed')}
+          >
+            <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+              How fast the enemy AI acts between draws, summons, and attacks. A lower value is
+              faster. Default is 520ms.
+            </p>
+            <FadeSlider
+              label="AI ACTION DELAY"
+              value={settings.aiControlSpeedMs}
+              min={200}
+              max={2000}
+              step={20}
+              onChange={(value) =>
+                onUpdateSettings({ ...settings, aiControlSpeedMs: value })
+              }
+            />
+            <div className="flex justify-between text-[10px] text-[#a99a82]">
+              <span>FASTER</span>
+              <span>SLOWER</span>
+            </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <FadeSlider
+                label="AI SUMMON DELAY"
+                value={settings.aiSummonDelayMs}
+                min={100}
+                max={3000}
+                step={20}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, aiSummonDelayMs: value })
+                }
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>FASTER</span>
+                <span>SLOWER</span>
+              </div>
+            </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <FadeSlider
+                label="AI ATTACK DELAY"
+                value={settings.aiAttackDelayMs}
+                min={100}
+                max={3000}
+                step={20}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, aiAttackDelayMs: value })
+                }
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>FASTER</span>
+                <span>SLOWER</span>
+              </div>
+            </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <FadeSlider
+                label="AI TURN TRANSITION DELAY"
+                value={settings.aiTransitionDelayMs}
+                min={100}
+                max={3000}
+                step={20}
+                onChange={(value) =>
+                  onUpdateSettings({ ...settings, aiTransitionDelayMs: value })
                 }
               />
               <div className="flex justify-between text-[10px] text-[#a99a82]">

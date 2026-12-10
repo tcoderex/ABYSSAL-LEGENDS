@@ -173,6 +173,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     /** Total cards being drawn in this batch. */
     total: number;
   } | null>(null);
+  const [enemyDrawFlight, setEnemyDrawFlight] = useState<{
+    card: CardData;
+    key: string;
+  } | null>(null);
+  const [enemySummonFlight, setEnemySummonFlight] = useState<{
+    card: CardData;
+    key: string;
+    slot: number;
+  } | null>(null);
   const [landedHandIdx, setLandedHandIdx] = useState<number | null>(null);
   const [summonFx, setSummonFx] = useState<{
     key: string;
@@ -185,6 +194,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   } | null>(null);
   const drawFlightRef = useRef<HTMLDivElement | null>(null);
   const handRef = useRef<HTMLDivElement | null>(null);
+  const enemyHandRef = useRef<HTMLDivElement | null>(null);
+  const playerDeckRef = useRef<HTMLDivElement | null>(null);
+  const enemyDeckRef = useRef<HTMLDivElement | null>(null);
+  const enemyDrawFlightRef = useRef<HTMLDivElement | null>(null);
+  const enemySummonFlightRef = useRef<HTMLDivElement | null>(null);
+  const enemySummonPendingRef = useRef<{ working: BattleGridState; slot: number; card: CardData } | null>(null);
   /** Previous player hand, used to find cards that are genuinely new. */
   const prevHandRef = useRef<CardData[] | null>(null);
   /** Cards in the current draw batch, index 0 landing first. */
@@ -376,9 +391,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       
       const el = drawFlightRef.current;
       const handEl = handRef.current;
-      const deckEl = document.querySelector(
-        '[data-testid="player-deck"]'
-      ) as HTMLElement | null;
+      const deckEl = playerDeckRef.current;
       
       // If refs aren't ready yet, retry on next frame (up to MAX_RETRIES)
       if (!el || !handEl) {
@@ -525,6 +538,165 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     };
   }, [drawFlight, settings.cardDrawSpeedMs]);
 
+  // Animate the enemy's draw: a face-down card flies from the enemy deck to the
+  // enemy hand so the opponent's draw is visible, like the player's draw.
+  useEffect(() => {
+    if (!enemyDrawFlight) return;
+    let animationCancelled = false;
+    const runAnimation = () => {
+      if (animationCancelled) return;
+      const el = enemyDrawFlightRef.current;
+      const handEl = enemyHandRef.current;
+      const deckEl = enemyDeckRef.current;
+      if (!el || !handEl) {
+        requestAnimationFrame(runAnimation);
+        return;
+      }
+      const handRect = handEl.getBoundingClientRect();
+      const deckRect = deckEl?.getBoundingClientRect();
+      const hasDeck = !!deckRect && deckRect.width > 0;
+      // Destination: the hand slot closest to the deck (leftmost slot), so the
+      // drawn card lands on the nearest empty position instead of the center.
+      const targetEl =
+        (handEl.children[0] as HTMLElement | null) ??
+        (handEl.firstElementChild as HTMLElement | null) ??
+        handEl;
+      const targetRect = targetEl.getBoundingClientRect();
+      const startX = hasDeck ? deckRect.left + deckRect.width / 2 - el.offsetWidth / 2 : handRect.right + 20;
+      const startY = hasDeck ? deckRect.top + deckRect.height * 0.35 - el.offsetHeight / 2 : handRect.top;
+      const endX = targetRect.left + targetRect.width / 2 - el.offsetWidth / 2;
+      const endY = targetRect.top + targetRect.height / 2 - el.offsetHeight / 2;
+      const ctrlX = (startX + endX) / 2;
+      const ctrlY = Math.min(startY, endY) - Math.max(60, Math.abs(endX - startX) * 0.2);
+      const steps = 60;
+      const frames: Keyframe[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const te = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const mt = 1 - te;
+        const x = mt * mt * startX + 2 * mt * te * ctrlX + te * te * endX;
+        const y = mt * mt * startY + 2 * mt * te * ctrlY + te * te * endY;
+        const opacity = Math.min(1, t * 8) * (t > 0.92 ? 1 - ((t - 0.92) / 0.08) * 0.2 : 1);
+        frames.push({ transform: `translate3d(${x}px, ${y}px, 0px) scale(${0.9 + 0.1 * t})`, opacity, offset: t });
+      }
+      soundEngine.playCardDraw();
+      const anim = el.animate(frames, { duration: settings.cardDrawSpeedMs, easing: 'linear', fill: 'forwards' });
+      anim.onfinish = () => {
+        if (animationCancelled) return;
+        soundEngine.playCardDrawSettle();
+        setEnemyDrawFlight(null);
+      };
+      return () => anim.cancel();
+    };
+    const rafId = requestAnimationFrame(runAnimation);
+    return () => {
+      animationCancelled = true;
+    };
+  }, [enemyDrawFlight, settings.cardDrawSpeedMs]);
+
+  // Animate the enemy summon: a card is dragged from the enemy hand to the target
+  // slot, like the player dragging a card, so the opponent's play is visible.
+  useEffect(() => {
+    if (!enemySummonFlight) return;
+    let animationCancelled = false;
+    const runAnimation = () => {
+      if (animationCancelled) return;
+      const el = enemySummonFlightRef.current;
+      const slotEl = enemySlotRefs.current[enemySummonFlight.slot];
+      const handEl = enemyHandRef.current;
+      if (!el) {
+        requestAnimationFrame(runAnimation);
+        return;
+      }
+      const handRect = handEl?.getBoundingClientRect();
+      const slotRect = slotEl?.getBoundingClientRect();
+      const startX = handRect ? handRect.left + handRect.width * 0.5 - el.offsetWidth / 2 : window.innerWidth * 0.5;
+      const startY = handRect ? handRect.top + handRect.height * 0.5 - el.offsetHeight / 2 : window.innerHeight * 0.2;
+      const endX = slotRect ? slotRect.left + slotRect.width / 2 - el.offsetWidth / 2 : startX;
+      const endY = slotRect ? slotRect.top + slotRect.height / 2 - el.offsetHeight / 2 : startY;
+      const ctrlX = (startX + endX) / 2;
+      const ctrlY = Math.min(startY, endY) - Math.max(40, Math.abs(endX - startX) * 0.15);
+      const steps = 40;
+      const frames: Keyframe[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const te = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const mt = 1 - te;
+        const x = mt * mt * startX + 2 * mt * te * ctrlX + te * te * endX;
+        const y = mt * mt * startY + 2 * mt * te * ctrlY + te * te * endY;
+        const rot = (1 - te) * -6 + te * 0;
+        const scale = 1 + Math.sin(t * Math.PI) * 0.06;
+        const opacity = Math.min(1, t * 6 + 0.2);
+        frames.push({ transform: `translate3d(${x}px, ${y}px, 0px) rotate(${rot}deg) scale(${scale})`, opacity, offset: t });
+      }
+      soundEngine.playClick();
+      const anim = el.animate(frames, { duration: settings.cardDragSpeedMs, easing: 'linear', fill: 'forwards' });
+      anim.onfinish = () => {
+        if (animationCancelled) return;
+        soundEngine.playCardSlam();
+        const pending = enemySummonPendingRef.current;
+        enemySummonPendingRef.current = null;
+        if (pending) {
+          const sumRes = summonCardToSlot(
+            pending.working,
+            'enemy',
+            0,
+            pending.slot,
+            `e-u-${uidCounterRef.current++}`,
+            true
+          );
+          if (sumRes.summoned) {
+            let working = sumRes.nextState;
+            setGrid(working);
+            spawnSummonPortal('enemy', pending.slot, pending.card.element);
+            const pos = getSlotCenter('enemy', pending.slot);
+            const beam = getElementBeamColors(pending.card.element);
+            vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
+            sumRes.events.forEach((ev) => playHitVfx(ev, pending.card.element));
+            setCombatLog(`Enemy summoned ${pending.card.name} to Slot ${pending.slot + 1}!`);
+            // Sequential draws from on-summon effect (e.g. ABYSSAL ORACLE).
+            const intended = sumRes.intendedDraw;
+            if (intended > 0) {
+              let rem = intended;
+              let w = working;
+              const drawOne = () => {
+                const next = drawCardForSide(w, 'enemy');
+                if (next === w) { rem = 0; return; }
+                const drawnCard = next.enemyHand[0];
+                w = next;
+                setGrid(w);
+                setEnemyDrawFlight({ card: drawnCard, key: `enemy-draw-${Date.now()}` });
+                rem--;
+                if (rem > 0) {
+                  const id = window.setTimeout(drawOne, settings.cardDrawSpeedMs + 150);
+                  timeoutsRef.current.push(id);
+                } else {
+                  const id = window.setTimeout(() => {
+                    setEnemyDrawFlight(null);
+                    runEnemyAttacks(w);
+                  }, settings.cardDrawSpeedMs + 100);
+                  timeoutsRef.current.push(id);
+                }
+              };
+              const id = window.setTimeout(drawOne, Math.max(100, settings.aiSummonDelayMs));
+              timeoutsRef.current.push(id);
+            } else {
+              const id = window.setTimeout(() => runEnemyAttacks(working), Math.max(100, settings.aiSummonDelayMs));
+              timeoutsRef.current.push(id);
+            }
+          }
+        }
+        setEnemySummonFlight(null);
+      };
+      return () => anim.cancel();
+    };
+    const rafId = requestAnimationFrame(runAnimation);
+    timeoutsRef.current.push(rafId as unknown as number);
+    return () => {
+      animationCancelled = true;
+    };
+  }, [enemySummonFlight, settings.cardDragSpeedMs, settings.cardDrawSpeedMs, settings.aiSummonDelayMs]);
+
   useEffect(() => {
     if (landedHandIdx === null) return;
     const id = window.setTimeout(() => setLandedHandIdx(null), 480);
@@ -616,11 +788,33 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       rect: { left: r.left, top: r.top, width: r.width, height: r.height },
     };
 
-    // If a preview is already open, swap target and keep it visible so switching
-    // between cards behaves like a clean hover-out, not a fade-out-then-back-in.
-    if (hoverPreview) {
+    // If a preview is already open for the same card, just refresh its rect.
+    if (hoverPreview && hoverPreview.key === (target.key ?? null)) {
       setHoverPreview(nextTarget);
       setHoverPreviewVisible(true);
+      return;
+    }
+
+    // If a preview is already open for a DIFFERENT card, close it right away and
+    // do NOT show the new card until the configured appear (hover dwell) delay
+    // has passed. This prevents switching cards from bypassing the wait time.
+    if (hoverPreview) {
+      cancelHoverTimers();
+      activeHoverKeyRef.current = null;
+      setHoverPreviewVisible(false);
+      setHoverPreview(null);
+      activeHoverKeyRef.current = target.key ?? null;
+      const delay =
+        target.source === 'hand' ? settings.handPreviewAppearMs : settings.fieldPreviewAppearMs;
+      hoverOpenTimerRef.current = window.setTimeout(() => {
+        if (activeHoverKeyRef.current !== (target.key ?? null)) return;
+        setHoverPreview(nextTarget);
+        setHoverPreviewVisible(false);
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => setHoverPreviewVisible(true));
+        });
+        hoverOpenTimerRef.current = null;
+      }, delay);
       return;
     }
 
@@ -747,6 +941,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setResultSnapshot(null);
     setInspectedCardPreview(null);
     setInspectGraveyard(null);
+    setEnemyDrawFlight(null);
+    setEnemySummonFlight(null);
+    enemySummonPendingRef.current = null;
     setSelectedHandIdx(null);
     setDragSource(null);
     setSelectedAttackerSlot(null);
@@ -803,7 +1000,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (!card) return;
 
     const uid = `p-u-${uidCounterRef.current++}`;
-    const res = summonCardToSlot(grid, 'player', handIndex, slotIndex, uid);
+    const res = summonCardToSlot(grid, 'player', handIndex, slotIndex, uid, true);
     if (!res.summoned) return;
 
     soundEngine.playCardSlam();
@@ -832,10 +1029,26 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setCombatLog(`${card.name} deployed to Slot ${slotIndex + 1}.`);
     }
 
-    if (res.drawn > 0) {
+    const intendedDraw = res.intendedDraw ?? 0;
+    if (intendedDraw > 0) {
       setCombatLog(
-        (prev) => `${prev} · Drew ${res.drawn} card${res.drawn === 1 ? '' : 's'}!`
+        (prev) => `${prev} · Drawing ${intendedDraw} card${intendedDraw === 1 ? '' : 's'}...`
       );
+      let working = res.nextState;
+      let rem = intendedDraw;
+      const drawOne = () => {
+        const next = drawCardForSide(working, 'player');
+        if (next === working) { rem = 0; return; }
+        working = next;
+        setGrid(working);
+        rem--;
+        if (rem > 0) {
+          const id = window.setTimeout(drawOne, settings.cardDrawSpeedMs + 150);
+          timeoutsRef.current.push(id);
+        }
+      };
+      const id = window.setTimeout(drawOne, 220);
+      timeoutsRef.current.push(id);
     }
 
     scheduleTimeout(() => {
@@ -1131,6 +1344,60 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     };
   }, []);
 
+  const runEnemyAttacks = (initialWorking: BattleGridState) => {
+    let working = initialWorking;
+    const aiDelay = (base: number) => {
+      let specific = base;
+      if (base === 520) specific = settings.aiSummonDelayMs;
+      else if (base === 560) specific = settings.aiAttackDelayMs;
+      else if (base === 420) specific = settings.aiTransitionDelayMs;
+      return Math.max(100, Math.round(specific * (settings.aiControlSpeedMs / 520)));
+    };
+    const executeNextEnemyAttack = (current: BattleGridState, attacksDone: number) => {
+      const pair = attacksDone < 3 ? pickEnemyAttackPair(current) : null;
+      if (!pair) {
+        scheduleTimeout(() => {
+          if (finishIfEnded(current)) return;
+          const nextTurn = beginNextPlayerTurn(current);
+          setGrid(nextTurn);
+          setPhase('player');
+          setCombatLog(
+            `Turn ${nextTurn.turnNumber} — Summon up to 2 monsters or strike!`
+          );
+        }, aiDelay(420));
+        return;
+      }
+
+      const atkUnit = current.enemyBoard[pair.attackerSlot];
+      const atkRes = resolveBoardUnitAttack(
+        current,
+        'enemy',
+        pair.attackerSlot,
+        pair.targetSlot
+      );
+      if (!atkRes.event || !atkUnit) {
+        const nextTurn = beginNextPlayerTurn(current);
+        setGrid(nextTurn);
+        setPhase('player');
+        return;
+      }
+
+      const updated = atkRes.nextState;
+      setGrid(updated);
+      playHitVfx(atkRes.event, atkUnit.card.element);
+      setCombatLog(
+        `${atkUnit.card.name} dealt ${atkRes.event.damage} damage${atkRes.event.ko ? ' (KO!)' : ''}!`
+      );
+
+      scheduleTimeout(() => {
+        if (finishIfEnded(updated)) return;
+        executeNextEnemyAttack(updated, attacksDone + 1);
+      }, aiDelay(560));
+    };
+
+    scheduleTimeout(() => executeNextEnemyAttack(working, 0), aiDelay(520));
+  };
+
   const handleEndTurn = () => {
     if (phase !== 'player' || isPaused || resultSnapshot) return;
     soundEngine.playClick();
@@ -1142,78 +1409,37 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setPhase('enemy');
     setCombatLog('Enemy Turn — Dark forces advance...');
 
+    const aiDelay = (base: number) => {
+      let specific = base;
+      if (base === 520) specific = settings.aiSummonDelayMs;
+      else if (base === 560) specific = settings.aiAttackDelayMs;
+      else if (base === 420) specific = settings.aiTransitionDelayMs;
+      return Math.max(100, Math.round(specific * (settings.aiControlSpeedMs / 520)));
+    };
+
     let working = drawCardForSide(grid, 'enemy');
+
+    // Make the enemy's draw visible: update state now (deck/hand counts) and
+    // launch a face-down card flight from the enemy deck to the enemy hand.
+    const drawnEnemyCard = working.enemyHand.length > grid.enemyHand.length ? working.enemyHand[0] : null;
+    if (drawnEnemyCard) {
+      setEnemyDrawFlight({ card: drawnEnemyCard, key: `enemy-draw-${Date.now()}` });
+    }
+    setGrid(working);
+    setCombatLog('Enemy drew a card.');
 
     scheduleTimeout(() => {
       const summonSlot = pickEnemySummonSlot(working);
       if (summonSlot !== null && working.enemyHand.length > 0) {
         const summonCard = working.enemyHand[0];
-        const sumRes = summonCardToSlot(
-          working,
-          'enemy',
-          0,
-          summonSlot,
-          `e-u-${uidCounterRef.current++}`
-        );
-        if (sumRes.summoned) {
-          working = sumRes.nextState;
-          soundEngine.playCardSlam();
-          setGrid(working);
-          spawnSummonPortal('enemy', summonSlot, summonCard.element);
-          const pos = getSlotCenter('enemy', summonSlot);
-          const beam = getElementBeamColors(summonCard.element);
-          vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
-          sumRes.events.forEach((ev) => playHitVfx(ev, summonCard.element));
-          setCombatLog(`Enemy summoned ${summonCard.name} to Slot ${summonSlot + 1}!`);
-        }
+        enemySummonPendingRef.current = { working, slot: summonSlot, card: summonCard };
+        setEnemySummonFlight({ card: summonCard, key: `enemy-summon-${Date.now()}`, slot: summonSlot });
+      } else {
+        if (finishIfEnded(working)) return;
+        const id = window.setTimeout(() => runEnemyAttacks(working), aiDelay(520));
+        timeoutsRef.current.push(id);
       }
-
-      if (finishIfEnded(working)) return;
-
-      const executeNextEnemyAttack = (current: BattleGridState, attacksDone: number) => {
-        const pair = attacksDone < 3 ? pickEnemyAttackPair(current) : null;
-        if (!pair) {
-          scheduleTimeout(() => {
-            if (finishIfEnded(current)) return;
-            const nextTurn = beginNextPlayerTurn(current);
-            setGrid(nextTurn);
-            setPhase('player');
-            setCombatLog(
-              `Turn ${nextTurn.turnNumber} — Summon up to 2 monsters or strike!`
-            );
-          }, 420);
-          return;
-        }
-
-        const atkUnit = current.enemyBoard[pair.attackerSlot];
-        const atkRes = resolveBoardUnitAttack(
-          current,
-          'enemy',
-          pair.attackerSlot,
-          pair.targetSlot
-        );
-        if (!atkRes.event || !atkUnit) {
-          const nextTurn = beginNextPlayerTurn(current);
-          setGrid(nextTurn);
-          setPhase('player');
-          return;
-        }
-
-        const updated = atkRes.nextState;
-        setGrid(updated);
-        playHitVfx(atkRes.event, atkUnit.card.element);
-        setCombatLog(
-          `${atkUnit.card.name} dealt ${atkRes.event.damage} damage${atkRes.event.ko ? ' (KO!)' : ''}!`
-        );
-
-        scheduleTimeout(() => {
-          if (finishIfEnded(updated)) return;
-          executeNextEnemyAttack(updated, attacksDone + 1);
-        }, 560);
-      };
-
-      scheduleTimeout(() => executeNextEnemyAttack(working, 0), 520);
-    }, 520);
+    }, aiDelay(520) + (drawnEnemyCard ? settings.cardDrawSpeedMs : 0));
   };
 
   const handleZoomCardBodyClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1345,7 +1571,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
       {/* TOP EDGE & TOP ROW: Enemy Deck | Turn Banner overlapping Enemy Hand | Enemy Graveyard */}
       <header className="relative z-30 pt-1 pl-2.5 pr-10 md:px-6 flex items-start justify-between gap-2 shrink-0">
-        <div className="hidden md:flex">
+        <div ref={enemyDeckRef} data-testid="enemy-deck" className="hidden md:flex">
           <DeckPileWidget
             side="enemy"
             count={grid.enemyDeck.length}
@@ -1369,19 +1595,21 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           </div>
 
           <div
+            ref={enemyHandRef}
             data-testid="enemy-hand"
             className="relative z-10 flex items-start justify-center"
             aria-label={`Enemy Hand (${grid.enemyHand.length} cards)`}
           >
             {grid.enemyHand.map((_, idx) => {
               const mid = (grid.enemyHand.length - 1) / 2;
+              const hidden = (!!enemyDrawFlight || !!enemySummonFlight) && idx === 0;
               const deg = (idx - mid) * 3.5;
               const arcY = -Math.abs(idx - mid) * 1.5;
               return (
                 <div
                   key={`eh-${idx}`}
                   className={idx > 0 ? '-ml-2 sm:-ml-2.5' : ''}
-                  style={{ transform: `translateY(${arcY}px) rotate(${deg}deg)` }}
+                  style={{ transform: `translateY(${arcY}px) rotate(${deg}deg)`, visibility: hidden ? 'hidden' : undefined }}
                 >
                   <OrnateCardBack cachedArtMap={cachedArtMap} />
                 </div>
@@ -1740,13 +1968,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           <div className="pointer-events-none w-full max-w-[270px] px-2.5 py-0.5 rounded bg-[#14100e]/85 border border-[#5e4a31]/80 text-[10px] font-medium text-[#dfd0b4] truncate shadow">
             {combatLog}
           </div>
-          <DeckPileWidget
-            side="player"
-            count={grid.playerDeck.length}
-            cachedArtMap={cachedArtMap}
-            pulse={deckPulse.player}
-            scale={settings.deckScale}
-          />
+          <div ref={playerDeckRef} data-testid="player-deck">
+            <DeckPileWidget
+              side="player"
+              count={grid.playerDeck.length}
+              cachedArtMap={cachedArtMap}
+              pulse={deckPulse.player}
+              scale={settings.deckScale}
+            />
+          </div>
         </div>
 
         {/* Bottom-Center: Symmetrical Fanned Player Hand */}
@@ -2091,6 +2321,37 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 <div className="pointer-events-none absolute -left-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-slate-200/70 bg-[#8b8f96]" />
                 <div className="pointer-events-none absolute -right-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-slate-200/70 bg-[#8b8f96]" />
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ENEMY DRAW FLIGHT OVERLAY */}
+      {enemyDrawFlight && (
+        <div
+          ref={enemyDrawFlightRef}
+          className="pointer-events-none fixed left-0 top-0 z-[60]"
+          style={{ opacity: 0, willChange: 'transform, opacity' }}
+          aria-hidden="true"
+        >
+          <OrnateCardBack cachedArtMap={cachedArtMap} />
+        </div>
+      )}
+
+      {/* ENEMY SUMMON DRAG FLIGHT OVERLAY */}
+      {enemySummonFlight && (
+        <div
+          ref={enemySummonFlightRef}
+          className="pointer-events-none fixed left-0 top-0 z-[60]"
+          style={{ opacity: 0, willChange: 'transform, opacity' }}
+          aria-hidden="true"
+        >
+          <div className="relative">
+            <OrnateCardBack cachedArtMap={cachedArtMap} />
+            <div className="pointer-events-none absolute -top-2 -left-2 w-6 h-6">
+              <svg viewBox="0 0 24 24" className="w-6 h-6 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" fill="none">
+                <path d="M3 2 L3 18 L8 14 L11 20 L14 19 L11 13 L17 13 Z" fill="#f5cf87" stroke="#1c1612" strokeWidth="1.2" />
+              </svg>
             </div>
           </div>
         </div>
