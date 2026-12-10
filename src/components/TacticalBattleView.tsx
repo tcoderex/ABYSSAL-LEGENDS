@@ -139,6 +139,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   );
   const [phase, setPhase] = useState<'player' | 'enemy'>('player');
   const [isPaused, setIsPaused] = useState(false);
+  const [introActive, setIntroActive] = useState(true);
+  const [introPhase, setIntroPhase] = useState<'heroes' | 'alert'>('heroes');
   const [resultSnapshot, setResultSnapshot] = useState<BattleGridSnapshot | null>(null);
 
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
@@ -743,6 +745,37 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     };
   }, []);
 
+  // Cinematic battle start: summon both heroes with a super effect + screen
+  // shake, then show a dark-fantasy start alert, then deal the first hand.
+  useEffect(() => {
+    const heroMs = Math.max(300, settings.heroStartSpeedMs ?? 900);
+    const alertMs = Math.max(1000, settings.startAlertSpeedMs ?? 2200);
+    setIntroActive(true);
+    setIntroPhase('heroes');
+    setArenaShake(true);
+    setIsPaused(true);
+    const pHero = grid.playerBoard[4];
+    const eHero = grid.enemyBoard[4];
+    if (pHero) spawnSummonPortal('player', 4, pHero.card.element);
+    if (eHero) spawnSummonPortal('enemy', 4, eHero.card.element);
+    const t1 = window.setTimeout(() => {
+      setArenaShake(false);
+      setIntroPhase('alert');
+    }, heroMs);
+    const t2 = window.setTimeout(() => {
+      setIntroActive(false);
+      setIsPaused(false);
+      // Trigger the initial draw animation for the first hand.
+      prevHandRef.current = [];
+      setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
+    }, heroMs + alertMs);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (resultSnapshot) {
       onGameStateChange('gameover');
@@ -959,6 +992,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setEnemyDrawFlight(null);
     setEnemySummonFlight(null);
     enemySummonPendingRef.current = null;
+    setIntroActive(false);
     setSelectedHandIdx(null);
     setDragSource(null);
     setSelectedAttackerSlot(null);
@@ -1558,6 +1592,32 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
 
       {/* Full-Screen 60FPS Canvas VFX Layer */}
       <BattleVfxCanvas ref={vfxRef} />
+
+      {/* Cinematic battle-start overlay */}
+      {introActive && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center pointer-events-none">
+          <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+          <div
+            className="relative text-center transition-all duration-300"
+            style={{ transform: `scale(${settings.startAlertSize ?? 1})` }}
+          >
+            {introPhase === 'heroes' ? (
+              <div className="font-display text-3xl sm:text-5xl font-black tracking-[0.18em] text-amber-200 drop-shadow-[0_0_24px_rgba(251,191,36,0.85)] animate-pulse">
+                HEROES AWAKEN
+              </div>
+            ) : (
+              <div className="fantasy-panel rounded-2xl px-10 py-8 border-2 border-amber-400/70 shadow-[0_0_60px_rgba(251,191,36,0.35)]">
+                <div className="font-display text-4xl sm:text-6xl font-black tracking-[0.2em] text-[#f5cf87] drop-shadow-[0_0_18px_rgba(251,191,36,0.9)]">
+                  BATTLE BEGINS
+                </div>
+                <div className="mt-3 font-display text-sm sm:text-base tracking-[0.3em] text-[#d9ccb4]">
+                  THE ABYSS AWAKENS
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Discreet Top-Right Return-To-Menu Edge Hot-Zone (auto-shows/hides on hover) */}
       <div className="fixed top-0 right-0 w-12 h-16 z-50 flex flex-col items-end justify-start p-1.5 gap-1.5">

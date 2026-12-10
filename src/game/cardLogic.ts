@@ -607,6 +607,7 @@ export const DEFAULT_OPTIONS_SECTIONS_OPEN: Record<string, boolean> = {
   'fade-options': false,
   'speed-draw-card': false,
   'ai-control-speed': false,
+  'battle-start-intro': false,
   admin: true,
 };
 
@@ -642,6 +643,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   aiTransitionDelayMs: 420,
   cardDragSpeedMs: 450,
   drawMultipleSpeed: 2,
+  heroStartSpeedMs: 900,
+  startAlertSpeedMs: 2200,
+  startAlertSize: 1.0,
   optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
 };
 
@@ -691,6 +695,9 @@ export function loadPersistedSettings(): GameSettings {
       aiTransitionDelayMs: clampNumber(parsed.aiTransitionDelayMs ?? 420, 100, 3000),
       cardDragSpeedMs: clampNumber(parsed.cardDragSpeedMs ?? 450, 100, 1500),
       drawMultipleSpeed: clampNumber(parsed.drawMultipleSpeed ?? 2, 1, 20),
+      heroStartSpeedMs: clampNumber(parsed.heroStartSpeedMs ?? 900, 300, 3000),
+      startAlertSpeedMs: clampNumber(parsed.startAlertSpeedMs ?? 2200, 1000, 6000),
+      startAlertSize: Math.max(0.6, Math.min(1.6, parsed.startAlertSize ?? 1.0)),
       optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
     };
   } catch {

@@ -196,6 +196,12 @@ export interface GameSettings {
   cardDragSpeedMs: number;
   /** Speed multiplier base for drawing multiple cards at once. Higher is faster. When drawing N cards, per-card draw speed is divided by (drawMultipleSpeed * N). Default 2. */
   drawMultipleSpeed: number;
+  /** Duration (ms) of the hero entrance (summon effect + screen shake) at battle start. Default 900. */
+  heroStartSpeedMs: number;
+  /** Duration (ms) the dark-fantasy start alert stays on screen. Default 2200. */
+  startAlertSpeedMs: number;
+  /** Size multiplier for the dark-fantasy start alert. Default 1.0. Range 0.6 to 1.6. */
+  startAlertSize: number;
   /** Open/closed state of each collapsible Options block, saved by block id. */
   optionsSectionsOpen: Record<string, boolean>;
 }

@@ -851,6 +851,67 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             </div>
           </OptionsSection>
 
+          {/* BATTLE START INTRO Section */}
+          <OptionsSection
+            title="BATTLE START INTRO"
+            icon={<Sparkles className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('battle-start-intro')}
+            onToggle={() => handleToggleSection('battle-start-intro')}
+          >
+            <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+              Cinematic intro at the start of a battle: heroes summon with a super effect and screen shake, then a dark-fantasy start alert, then the first hand is dealt. Lower values are faster.
+            </p>
+            <FadeSlider
+              label="HERO START SPEED"
+              value={settings.heroStartSpeedMs}
+              min={300}
+              max={3000}
+              step={50}
+              onChange={(value) => onUpdateSettings({ ...settings, heroStartSpeedMs: value })}
+            />
+            <div className="flex justify-between text-[10px] text-[#a99a82]">
+              <span>FASTER</span>
+              <span>SLOWER</span>
+            </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <FadeSlider
+                label="START ALERT SPEED"
+                value={settings.startAlertSpeedMs}
+                min={1000}
+                max={6000}
+                step={100}
+                onChange={(value) => onUpdateSettings({ ...settings, startAlertSpeedMs: value })}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>FASTER</span>
+                <span>SLOWER</span>
+              </div>
+            </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">START ALERT SIZE</span>
+                <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.startAlertSize * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.6}
+                max={1.6}
+                step={0.1}
+                value={settings.startAlertSize}
+                onChange={(e) => onUpdateSettings({ ...settings, startAlertSize: Number(e.target.value) })}
+                aria-label="Start Alert Size"
+                className="fantasy-slider w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, #e59a34 ${((settings.startAlertSize - 0.6) / 1.0) * 100}%, #14100d ${((settings.startAlertSize - 0.6) / 1.0) * 100}%)`,
+                }}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82]">
+                <span>60%</span>
+                <span>160%</span>
+              </div>
+            </div>
+          </OptionsSection>
+
           {/* ADMIN Toggle Section */}
           <OptionsSection
             title="ADMIN"
