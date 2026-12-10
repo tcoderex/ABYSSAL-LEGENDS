@@ -674,8 +674,16 @@ export function loadPersistedSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<GameSettings>;
-    return {
+    return sanitizeSettings(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+/** Validate and fill missing settings from defaults for local or imported data. */
+export function sanitizeSettings(input: unknown): GameSettings {
+  const parsed = input && typeof input === 'object' ? (input as Partial<GameSettings>) : {};
+  return {
       soundVolume: clampNumber(parsed.soundVolume ?? 70, 0, 100),
       ambientEnabled: parsed.ambientEnabled !== undefined ? Boolean(parsed.ambientEnabled) : true,
       adminActivated: Boolean(parsed.adminActivated),
@@ -721,10 +729,7 @@ export function loadPersistedSettings(): GameSettings {
       introTextRotateY: clampNumber(parsed.introTextRotateY ?? 0, -90, 90),
       introTextRotateZ: clampNumber(parsed.introTextRotateZ ?? 0, -180, 180),
       optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
-    };
-  } catch {
-    return { ...DEFAULT_SETTINGS };
-  }
+  };
 }
 
 export function savePersistedSettings(settings: GameSettings): void {

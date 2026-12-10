@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Download,
   Volume2,
   Settings,
   X,
@@ -10,9 +11,10 @@ import {
   ChevronDown,
   Sparkles,
   Layout,
+  Upload,
 } from 'lucide-react';
 import type { GameSettings } from '../types/game';
-import { DEFAULT_SETTINGS } from '../game/cardLogic';
+import { DEFAULT_SETTINGS, sanitizeSettings } from '../game/cardLogic';
 import { soundEngine } from '../audio/soundEngine';
 
 const FadeSlider: React.FC<{
@@ -111,6 +113,9 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
   const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0;
   const [isDragging, setIsDragging] = useState(false);
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const dragStartRef = useRef({ x: 0, y: 0 });
 
   // Update position to center when opening in battle mode,
@@ -198,6 +203,62 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       ...DEFAULT_SETTINGS,
       optionsSectionsOpen: { ...DEFAULT_SETTINGS.optionsSectionsOpen },
     });
+  };
+
+  const handleExportSettings = () => {
+    try {
+      const backup = {
+        format: 'abyssal-legends-settings',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        settings,
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `abyssal-legends-settings-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      soundEngine.playClick();
+      setBackupError(null);
+      setBackupMessage('Settings backup downloaded.');
+    } catch {
+      setBackupMessage(null);
+      setBackupError('Could not create the settings backup.');
+    }
+  };
+
+  const handleImportSettings = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as { format?: string; settings?: unknown };
+        if (parsed.format !== 'abyssal-legends-settings' || parsed.settings === undefined) {
+          throw new Error('Invalid backup format');
+        }
+        const restored = sanitizeSettings(parsed.settings);
+        soundEngine.setVolume(restored.soundVolume);
+        onUpdateSettings(restored);
+        soundEngine.playClick();
+        setBackupError(null);
+        setBackupMessage('Settings imported successfully.');
+      } catch {
+        setBackupMessage(null);
+        setBackupError('This file is not a valid Abyssal Legends settings backup.');
+      }
+    };
+    reader.onerror = () => {
+      setBackupMessage(null);
+      setBackupError('Could not read the selected backup file.');
+    };
+    reader.readAsText(file);
   };
 
   const isSectionOpen = (id: string) => settings.optionsSectionsOpen?.[id] ?? true;
@@ -1044,6 +1105,55 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               </div>
             )}
           </OptionsSection>
+        </div>
+
+        {/* Settings backup controls */}
+        <div className="mt-5 fantasy-inset rounded-lg p-4">
+          <div className="flex items-center justify-between gap-3 mb-1">
+            <span className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+              SETTINGS BACKUP
+            </span>
+            <span className="text-[10px] text-[#a99a82]">JSON FILE</span>
+          </div>
+          <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+            Export your settings before changing browsers, then import the file on the other browser.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleExportSettings}
+              className="btn-bronze-gold py-2 px-2 rounded-md flex items-center justify-center gap-1.5 font-display text-[10px] font-bold tracking-wider text-amber-100 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              EXPORT
+            </button>
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              className="btn-bronze-stone py-2 px-2 rounded-md flex items-center justify-center gap-1.5 font-display text-[10px] font-bold tracking-wider text-[#f3ead8] cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              IMPORT
+            </button>
+          </div>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleImportSettings}
+            className="hidden"
+            aria-label="Import settings backup"
+          />
+          {backupMessage && (
+            <p role="status" className="mt-2 text-[10px] text-emerald-300">
+              {backupMessage}
+            </p>
+          )}
+          {backupError && (
+            <p role="alert" className="mt-2 text-[10px] text-rose-300">
+              {backupError}
+            </p>
+          )}
         </div>
 
         {/* Bottom Buttons */}
