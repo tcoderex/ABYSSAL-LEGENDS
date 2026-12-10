@@ -196,9 +196,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-[9999] overflow-y-auto p-3 sm:p-4 pt-10 sm:pt-4 ${
-        battleMode ? 'bg-transparent pointer-events-none' : 'bg-black/75 flex items-center justify-center'
-      }`}
+      className={`fixed inset-0 z-[9999] overflow-y-auto p-3 sm:p-4 pt-10 sm:pt-4 ${battleMode ? 'bg-transparent pointer-events-none' : 'bg-black/75 flex items-start justify-center sm:items-center'}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="options-modal-title"
@@ -206,7 +204,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       onMouseUp={handleMouseUp}
     >
       <div
-        className={`relative w-full max-w-[460px] my-auto fantasy-panel rounded-xl p-5 sm:p-6 text-[#f3ead8] ${
+        className={`relative w-full max-w-[460px] my-auto fantasy-panel rounded-xl p-5 sm:p-6 text-[#f3ead8] max-h-[calc(100vh-2rem)] overflow-y-auto overscroll-contain ${
           battleMode ? 'pointer-events-auto' : ''
         }`}
         style={

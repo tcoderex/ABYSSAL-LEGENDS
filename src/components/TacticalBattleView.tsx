@@ -21,6 +21,8 @@ import {
   type GridCombatHitEvent,
 } from '../game/battleGridLogic';
 import {
+  BASE_MONSTER_WIDTH,
+  BASE_HERO_WIDTH,
   BattleCardTile,
   DeckPileWidget,
   EmptyBoardSlot,
@@ -1263,6 +1265,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     ? `${(baseGap * 1.5).toFixed(1)}rem` // 0.5-1.0 range
     : `${(1.5 + (baseGap - 1.0) * 1.0).toFixed(1)}rem`; // 1.0-2.0 range
 
+  // Calculate row container width to ensure proper centering based on card scales
+  const monsterWidth = Math.round(BASE_MONSTER_WIDTH * settings.monsterSlotScale);
+  const heroWidth = Math.round(BASE_HERO_WIDTH * settings.heroSlotScale);
+  const gapPixels = parseFloat(slotGapValue) * 16; // rem to px approximation
+  // 9 cards total: 4 monsters + 1 hero + 4 monsters, 8 gaps
+  const rowTotalWidth = (monsterWidth * 8) + heroWidth + (gapPixels * 8);
+  // Add some padding to ensure cards don't get cut off at edges
+  const rowStyle = { width: `${rowTotalWidth + 40}px`, margin: '0 auto' };
+
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden flex flex-col justify-between bg-[#0c0e13]">
       {/* Underground Cavern Battlefield Backdrop */}
@@ -1408,7 +1419,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           ref={arenaScrollRef}
           className="w-full overflow-x-auto lg:overflow-visible no-scrollbar px-2 lg:px-0 py-4 sm:py-3 flex lg:justify-center lg:[transform:rotateX(5deg)] [transform-style:preserve-3d]"
         >
-          <div className="flex flex-col items-center gap-1.5 sm:gap-2 mx-auto w-max [transform-style:preserve-3d]">
+          <div className="flex flex-col items-center gap-1.5 sm:gap-2 mx-auto [transform-style:preserve-3d]" style={rowStyle}>
           {/* ENEMY ROW (9 SLOTS) */}
           <div
             data-testid="enemy-board-row"
