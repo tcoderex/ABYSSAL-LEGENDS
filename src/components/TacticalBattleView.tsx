@@ -204,6 +204,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const prevHandRef = useRef<CardData[] | null>(null);
   /** Cards in the current draw batch, index 0 landing first. */
   const drawBatchRef = useRef<CardData[]>([]);
+  /** Speed multiplier override while a multi-card draw sequence is running. */
+  const drawMultiSpeedRef = useRef<number>(1);
   const [inspectedCardPreview, setInspectedCardPreview] = useState<{
     key: string;
     card: CardData;
@@ -486,8 +488,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       );
 
       soundEngine.playCardDraw();
+      const batchTotalForSpeed = drawFlight.total;
+      const speedMultiplier =
+        batchTotalForSpeed > 1
+          ? Math.max(1, settings.drawMultipleSpeed * batchTotalForSpeed)
+          : Math.max(1, drawMultiSpeedRef.current);
+      const drawDuration = Math.max(200, Math.round(settings.cardDrawSpeedMs / speedMultiplier));
       const anim = el.animate(frames, {
-        duration: settings.cardDrawSpeedMs,
+        duration: drawDuration,
         easing: 'linear',
         fill: 'forwards',
       });
@@ -507,6 +515,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         const nextIdx = landIdx + 1;
         const nextCard = drawBatchRef.current[nextIdx];
         if (nextIdx < batchTotal && nextCard) {
+          const gap = Math.max(50, Math.round(150 / speedMultiplier));
           const id = window.setTimeout(() => {
             if (animationCancelled) return;
             setDrawFlight({
@@ -515,7 +524,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               idx: nextIdx,
               total: batchTotal,
             });
-          }, 150);
+          }, gap);
           timeoutsRef.current.push(id);
         } else {
           setDrawFlight(null);
@@ -536,7 +545,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       // Note: we can't cancel the rAF directly, but the animationCancelled flag
       // will prevent runAnimation from doing anything
     };
-  }, [drawFlight, settings.cardDrawSpeedMs]);
+  }, [drawFlight, settings.cardDrawSpeedMs, settings.drawMultipleSpeed]);
 
   // Animate the enemy's draw: a face-down card flies from the enemy deck to the
   // enemy hand so the opponent's draw is visible, like the player's draw.
@@ -580,7 +589,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         frames.push({ transform: `translate3d(${x}px, ${y}px, 0px) scale(${0.9 + 0.1 * t})`, opacity, offset: t });
       }
       soundEngine.playCardDraw();
-      const anim = el.animate(frames, { duration: settings.cardDrawSpeedMs, easing: 'linear', fill: 'forwards' });
+      const speedMultiplier = Math.max(1, drawMultiSpeedRef.current);
+      const drawDuration = Math.max(200, Math.round(settings.cardDrawSpeedMs / speedMultiplier));
+      const anim = el.animate(frames, { duration: drawDuration, easing: 'linear', fill: 'forwards' });
       anim.onfinish = () => {
         if (animationCancelled) return;
         soundEngine.playCardDrawSettle();
@@ -592,7 +603,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     return () => {
       animationCancelled = true;
     };
-  }, [enemyDrawFlight, settings.cardDrawSpeedMs]);
+  }, [enemyDrawFlight, settings.cardDrawSpeedMs, settings.drawMultipleSpeed]);
 
   // Animate the enemy summon: a card is dragged from the enemy hand to the target
   // slot, like the player dragging a card, so the opponent's play is visible.
@@ -657,8 +668,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             // Sequential draws from on-summon effect (e.g. ABYSSAL ORACLE).
             const intended = sumRes.intendedDraw;
             if (intended > 0) {
+              const multi = intended > 1 ? Math.max(1, settings.drawMultipleSpeed * intended) : 1;
+              drawMultiSpeedRef.current = multi;
               let rem = intended;
               let w = working;
+              const gap = Math.max(80, Math.round((settings.cardDrawSpeedMs + 150) / multi));
+              const finalDelay = Math.max(80, Math.round((settings.cardDrawSpeedMs + 100) / multi));
               const drawOne = () => {
                 const next = drawCardForSide(w, 'enemy');
                 if (next === w) { rem = 0; return; }
@@ -668,13 +683,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 setEnemyDrawFlight({ card: drawnCard, key: `enemy-draw-${Date.now()}` });
                 rem--;
                 if (rem > 0) {
-                  const id = window.setTimeout(drawOne, settings.cardDrawSpeedMs + 150);
+                  const id = window.setTimeout(drawOne, gap);
                   timeoutsRef.current.push(id);
                 } else {
                   const id = window.setTimeout(() => {
                     setEnemyDrawFlight(null);
+                    drawMultiSpeedRef.current = 1;
                     runEnemyAttacks(w);
-                  }, settings.cardDrawSpeedMs + 100);
+                  }, finalDelay);
                   timeoutsRef.current.push(id);
                 }
               };
@@ -1033,16 +1049,22 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setCombatLog(
         (prev) => `${prev} · Drawing ${intendedDraw} card${intendedDraw === 1 ? '' : 's'}...`
       );
+      const multi = intendedDraw > 1 ? Math.max(1, settings.drawMultipleSpeed * intendedDraw) : 1;
+      drawMultiSpeedRef.current = multi;
       let working = res.nextState;
       let rem = intendedDraw;
+      const gap = Math.max(80, Math.round((settings.cardDrawSpeedMs + 150) / multi));
       const drawOne = () => {
         const next = drawCardForSide(working, 'player');
-        if (next === working) { rem = 0; return; }
+        if (next === working) { rem = 0; drawMultiSpeedRef.current = 1; return; }
         working = next;
         setGrid(working);
         rem--;
         if (rem > 0) {
-          const id = window.setTimeout(drawOne, settings.cardDrawSpeedMs + 150);
+          const id = window.setTimeout(drawOne, gap);
+          timeoutsRef.current.push(id);
+        } else {
+          const id = window.setTimeout(() => { drawMultiSpeedRef.current = 1; }, gap);
           timeoutsRef.current.push(id);
         }
       };

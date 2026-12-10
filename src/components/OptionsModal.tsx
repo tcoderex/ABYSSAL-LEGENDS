@@ -695,6 +695,32 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               <span>SLOWER</span>
             </div>
             <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">DRAW MULTIPLE SPEED</span>
+                <span className="font-mono-nums text-[11px] font-bold text-amber-200">{settings.drawMultipleSpeed}x</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={20}
+                step={1}
+                value={settings.drawMultipleSpeed}
+                onChange={(e) => onUpdateSettings({ ...settings, drawMultipleSpeed: Number(e.target.value) })}
+                aria-label="Draw Multiple Speed"
+                className="fantasy-slider w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, #e59a34 ${((settings.drawMultipleSpeed - 1) / 19) * 100}%, #14100d ${((settings.drawMultipleSpeed - 1) / 19) * 100}%)`,
+                }}
+              />
+              <div className="flex justify-between text-[10px] text-[#a99a82] mt-1">
+                <span>SLOWER</span>
+                <span>FASTER</span>
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#a99a82] mt-2">
+                When drawing several cards at once (e.g. Abyssal Oracle), per-card draw speed is divided by (this value × number of cards). Default 2 gives 10x for 5 cards.
+              </p>
+            </div>
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f]">
               <FadeSlider
                 label="CARD DRAG SPEED (ENEMY)"
                 value={settings.cardDragSpeedMs}

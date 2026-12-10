@@ -192,6 +192,8 @@ export interface GameSettings {
   aiTransitionDelayMs: number;
   /** Flight time (ms) of the card the enemy drags from hand to field when summoning. Default 450. */
   cardDragSpeedMs: number;
+  /** Speed multiplier base for drawing multiple cards at once. Higher is faster. When drawing N cards, per-card draw speed is divided by (drawMultipleSpeed * N). Default 2. */
+  drawMultipleSpeed: number;
   /** Open/closed state of each collapsible Options block, saved by block id. */
   optionsSectionsOpen: Record<string, boolean>;
 }

@@ -640,6 +640,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   aiAttackDelayMs: 560,
   aiTransitionDelayMs: 420,
   cardDragSpeedMs: 450,
+  drawMultipleSpeed: 2,
   optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
 };
 
@@ -687,6 +688,7 @@ export function loadPersistedSettings(): GameSettings {
       aiAttackDelayMs: clampNumber(parsed.aiAttackDelayMs ?? 560, 100, 3000),
       aiTransitionDelayMs: clampNumber(parsed.aiTransitionDelayMs ?? 420, 100, 3000),
       cardDragSpeedMs: clampNumber(parsed.cardDragSpeedMs ?? 450, 100, 1500),
+      drawMultipleSpeed: clampNumber(parsed.drawMultipleSpeed ?? 2, 1, 20),
       optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
     };
   } catch {
