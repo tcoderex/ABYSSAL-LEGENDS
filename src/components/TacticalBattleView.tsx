@@ -779,12 +779,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   useEffect(() => {
     if (resultSnapshot) {
       onGameStateChange('gameover');
-    } else if (isPaused) {
+    } else if (isPaused && !introActive) {
       onGameStateChange('paused');
     } else {
       onGameStateChange('playing');
     }
-  }, [isPaused, resultSnapshot, onGameStateChange]);
+  }, [isPaused, resultSnapshot, introActive, onGameStateChange]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -2540,7 +2540,7 @@ const { left: hoverLeft, top: hoverTop, zoomScale: hoverZoomScale, cardW: hoverC
       )}
 
       {/* PAUSE MODAL */}
-      {isPaused && !resultSnapshot && (
+      {isPaused && !resultSnapshot && !introActive && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80"
           role="dialog"
