@@ -2693,6 +2693,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               style={{
                 left: `${left}px`,
                 top: `${top}px`,
+                width: `${cardW}px`,
+                height: `${cardH}px`,
                 transform:
                   'perspective(920px) rotateX(-5deg) rotateY(7deg) translateZ(24px) scale(1.06)',
                 transformOrigin: 'center center',
