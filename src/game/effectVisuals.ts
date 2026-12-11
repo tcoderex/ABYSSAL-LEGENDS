@@ -149,12 +149,25 @@ export function effectAuraForMode(
   mode: EffectModeId | null
 ): VisualArtAura | null {
   if (!card || !mode) return null;
+  // A legacy/attack-mode save may explicitly contain `none` for this mode.
+  // Do not let that erase a real artwork configured in Effect Triggers.
   const saved = card.effectArtByMode?.[mode];
   const applied = card.effectTrigger?.mode === mode ? card.effectTrigger.visualArt : undefined;
-  const art = saved ?? applied;
+  const art = saved && saved !== 'none' ? saved : applied ?? saved;
   if (!art || art === 'none') return null;
   if (!isVisualArtForMode(mode, art)) return null;
   const option = visualArtOptionsFor(mode).find((candidate) => candidate.id === art);
   if (!option?.aura) return null;
   return { ...option.aura, art: option.gradient };
+}
+
+/** Duration for an effect mode; `null` means its field visual never expires. */
+export function effectDurationForMode(
+  card: Pick<CardData, 'effectDurationByMode' | 'effectTrigger'> | null | undefined,
+  mode: EffectModeId | null
+): number | null {
+  if (!card || !mode) return null;
+  const savedDuration = card.effectDurationByMode?.[mode];
+  if (savedDuration !== undefined) return savedDuration;
+  return card.effectTrigger?.mode === mode ? card.effectTrigger.durationMs : null;
 }

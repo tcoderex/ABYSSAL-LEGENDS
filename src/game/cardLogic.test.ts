@@ -15,6 +15,8 @@ import {
   toggleHeroInDeck,
   validateAndBuildCustomCard,
 } from './cardLogic';
+import { effectAuraForMode, effectDurationForMode } from './effectVisuals';
+import { summonArtColors } from './summonVisuals';
 import { SEED_CARDS } from '../data/seedCards';
 
 test('clampNumber clamps out-of-range stats cleanly', () => {
@@ -256,4 +258,44 @@ test('getExplainBannerText prioritizes wheel mode, then card hover, then turn nu
     }),
     'TURN 3 - BATTLE MODE'
   );
+});
+
+test('field effect art prefers Effect Triggers art over a legacy none entry', () => {
+  const aura = effectAuraForMode(
+    {
+      effectArtByMode: { heal: 'none' },
+      effectTrigger: { mode: 'heal', visualArt: 'life-fountain', durationMs: null },
+    },
+    'heal'
+  );
+
+  assert.ok(aura);
+  assert.match(aura.art, /#7dd3fc/);
+  assert.match(aura.glow, /56,189,248/);
+});
+
+test('field effect duration honors per-mode infinity and recipe duration', () => {
+  assert.equal(
+    effectDurationForMode(
+      {
+        effectDurationByMode: { heal: null },
+        effectTrigger: { mode: 'heal', visualArt: 'life-fountain', durationMs: 3000 },
+      },
+      'heal'
+    ),
+    null
+  );
+  assert.equal(
+    effectDurationForMode(
+      { effectTrigger: { mode: 'heal', visualArt: 'life-fountain', durationMs: 3000 } },
+      'heal'
+    ),
+    3000
+  );
+});
+
+test('battle summon art uses the Summoning Arts selection instead of card element colors', () => {
+  const colors = summonArtColors('crimson-forge', 'FROST');
+  assert.equal(colors.color, '#f97316');
+  assert.equal(colors.secondary, '#fde047');
 });

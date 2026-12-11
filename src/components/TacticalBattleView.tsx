@@ -4,6 +4,7 @@ import { Heart, Home, LogOut, Play, RotateCcw, Skull, Swords, Trophy, X, Setting
 import type {
   BattleGridSnapshot,
   CardData,
+  EffectModeId,
   GameSettings,
   SkillVfxType,
 } from '../types/game';
@@ -22,6 +23,7 @@ import {
   type GridCombatHitEvent,
 } from '../game/battleGridLogic';
 import { getExplainBannerText, stepScrollWheelIndex } from '../game/cardLogic';
+import { effectAuraForMode, effectDurationForMode } from '../game/effectVisuals';
 import { summonArtColors } from '../game/summonVisuals';
 import {
   BASE_MONSTER_WIDTH,
@@ -176,6 +178,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [selectedAttackerSlot, setSelectedAttackerSlot] = useState<number | null>(null);
   const [effectOpenKeys, setEffectOpenKeys] = useState<Record<string, boolean>>({});
   const [fieldWheel, setFieldWheel] = useState<{ key: string; index: number } | null>(null);
+  const [activeFieldEffectModes, setActiveFieldEffectModes] = useState<
+    Record<string, EffectModeId>
+  >({});
+  const fieldEffectTimersRef = useRef<Record<string, number>>({});
   // Remember the last effect selected for each field card. Reopening a wheel for
   // the same card continues from that effect instead of jumping back to Strike.
   const fieldWheelIndexByKeyRef = useRef<Record<string, number>>({});
@@ -681,7 +687,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           if (sumRes.summoned) {
             let working = sumRes.nextState;
             setGrid(working);
-            spawnSummonPortal('enemy', pending.slot, pending.card.element, pending.card.summonArt);
+            const beam = spawnSummonPortal('enemy', pending.slot, pending.card);
             setSummoningKeys((current) => ({ ...current, [sumRes.nextState.enemyBoard[pending.slot]?.uid ?? '']: true }));
             scheduleTimeout(() => {
               const summonedUnit = sumRes.nextState.enemyBoard[pending.slot];
@@ -692,9 +698,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   return next;
                 });
               }
-            }, 900);
+            }, summonGrowLifetimeMs);
             const pos = getSlotCenter('enemy', pending.slot);
-            const beam = getElementBeamColors(pending.card.element);
             vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
             sumRes.events.forEach((ev) => playHitVfx(ev, pending.card.element));
             setCombatLog(`Enemy summoned ${pending.card.name} to Slot ${pending.slot + 1}!`);
@@ -774,6 +779,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       if (hoverOpenTimerRef.current !== null) clearTimeout(hoverOpenTimerRef.current);
       if (hoverCloseTimerRef.current !== null) clearTimeout(hoverCloseTimerRef.current);
       if (wheelHideTimerRef.current !== null) clearTimeout(wheelHideTimerRef.current);
+      Object.values(fieldEffectTimersRef.current).forEach((id) => clearTimeout(id));
+      fieldEffectTimersRef.current = {};
     };
   }, []);
 
@@ -806,15 +813,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setArenaShake(true);
       const pHero = grid.playerBoard[4];
       const eHero = grid.enemyBoard[4];
-      if (pHero) spawnSummonPortal('player', 4, pHero.card.element, pHero.card.summonArt);
-      if (eHero) spawnSummonPortal('enemy', 4, eHero.card.element, eHero.card.summonArt);
+      if (pHero) spawnSummonPortal('player', 4, pHero.card);
+      if (eHero) spawnSummonPortal('enemy', 4, eHero.card);
     }, fadeInMs + portraitMs + transformMs);
     const t4 = window.setTimeout(() => {
       setArenaShake(false);
       setIntroActive(false);
       setIsPaused(false);
       setHeroRevealActive(true);
-      scheduleTimeout(() => setHeroRevealActive(false), 700);
+      scheduleTimeout(() => setHeroRevealActive(false), summonGrowLifetimeMs);
       // Trigger the initial draw animation for the first hand.
       prevHandRef.current = [];
       setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
@@ -1026,7 +1033,46 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setEffectOpenKeys((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleFieldCardWheelStep = (cardKey: string, dir: 1 | -1) => {
+  const summonGrowLifetimeMs = Math.max(0, settings.summonEnlargeDelayMs ?? 150) + 700;
+
+  const cardFromLibrary = (card: CardData) =>
+    allCards.find((candidate) => candidate.id === card.id) ?? card;
+
+  const activateFieldEffect = (cardKey: string, card: CardData, mode: EffectModeId) => {
+    const previousTimer = fieldEffectTimersRef.current[cardKey];
+    if (previousTimer !== undefined) {
+      clearTimeout(previousTimer);
+      delete fieldEffectTimersRef.current[cardKey];
+    }
+
+    if (!effectAuraForMode(card, mode)) {
+      setActiveFieldEffectModes((current) => {
+        if (current[cardKey] === undefined) return current;
+        const next = { ...current };
+        delete next[cardKey];
+        return next;
+      });
+      return;
+    }
+
+    setActiveFieldEffectModes((current) => ({ ...current, [cardKey]: mode }));
+    const durationMs = effectDurationForMode(card, mode);
+    if (durationMs === null) return;
+
+    const timerId = window.setTimeout(() => {
+      if (fieldEffectTimersRef.current[cardKey] !== timerId) return;
+      delete fieldEffectTimersRef.current[cardKey];
+      setActiveFieldEffectModes((current) => {
+        if (current[cardKey] !== mode) return current;
+        const next = { ...current };
+        delete next[cardKey];
+        return next;
+      });
+    }, durationMs);
+    fieldEffectTimersRef.current[cardKey] = timerId;
+  };
+
+  const handleFieldCardWheelStep = (cardKey: string, card: CardData, dir: 1 | -1) => {
     if (isPaused || resultSnapshot || inspectedCardPreview || introActive) return;
     closeHoverImmediately();
     if (wheelHideTimerRef.current !== null) {
@@ -1037,18 +1083,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setFieldWheel(null);
       wheelHideTimerRef.current = null;
     }, durationMs);
-    setFieldWheel((prev) => {
-      const currentIndex =
-        prev?.key === cardKey
-          ? prev.index
-          : fieldWheelIndexByKeyRef.current[cardKey] ?? 0;
-      const nextIndex = stepScrollWheelIndex(currentIndex, dir, SCROLL_WHEEL_SLOTS.length);
-      fieldWheelIndexByKeyRef.current[cardKey] = nextIndex;
-      return {
-      key: cardKey,
-        index: nextIndex,
-      };
-    });
+    const currentIndex = fieldWheelIndexByKeyRef.current[cardKey] ?? 0;
+    const nextIndex = stepScrollWheelIndex(currentIndex, dir, SCROLL_WHEEL_SLOTS.length);
+    fieldWheelIndexByKeyRef.current[cardKey] = nextIndex;
+    setFieldWheel({ key: cardKey, index: nextIndex });
+    activateFieldEffect(
+      cardKey,
+      cardFromLibrary(card),
+      SCROLL_WHEEL_SLOTS[nextIndex].id
+    );
   };
 
   const resetMatch = () => {
@@ -1060,6 +1103,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     }
     setFieldWheel(null);
     fieldWheelIndexByKeyRef.current = {};
+    Object.values(fieldEffectTimersRef.current).forEach((id) => clearTimeout(id));
+    fieldEffectTimersRef.current = {};
+    setActiveFieldEffectModes({});
     setSummoningKeys({});
     setHoverCardExplain(null);
     closeHoverImmediately();
@@ -1106,14 +1152,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const spawnSummonPortal = (
     side: 'player' | 'enemy',
     slot: number,
-    element: CardData['element'],
-    summonArt?: CardData['summonArt']
+    card: CardData
   ) => {
+    const currentCard = allCards.find((candidate) => candidate.id === card.id) ?? card;
+    const beam = summonArtColors(currentCard.summonArt, currentCard.element);
     const el =
       side === 'player' ? playerSlotRefs.current[slot] : enemySlotRefs.current[slot];
-    if (!el) return;
+    if (!el) return beam;
     const r = el.getBoundingClientRect();
-    const beam = summonArtColors(summonArt, element);
     const key = `summon-fx-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     setSummonFxList((cur) => [
       ...cur,
@@ -1130,6 +1176,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     scheduleTimeout(() => {
       setSummonFxList((cur) => cur.filter((fx) => fx.key !== key));
     }, 1150);
+    return beam;
   };
 
   const executeSummon = (handIndex: number, slotIndex: number) => {
@@ -1156,13 +1203,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           delete next[summonedUnit.uid];
           return next;
         });
-      }, 900);
+      }, summonGrowLifetimeMs);
     }
-    spawnSummonPortal('player', slotIndex, card.element, card.summonArt);
+    const beam = spawnSummonPortal('player', slotIndex, card);
 
     scheduleTimeout(() => {
       const pos = getSlotCenter('player', slotIndex);
-      const beam = getElementBeamColors(card.element);
       vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
       res.events.forEach((ev) => playHitVfx(ev, card.element));
     }, 60);
@@ -1891,7 +1937,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               (!introActive && unit) ? (
               <BattleCardTile
                   key={unit.uid}
-                  card={unit.card}
+                  card={cardFromLibrary(unit.card)}
                   cachedArtMap={cachedArtMap}
                   variant={idx === 4 ? 'hero' : 'board'}
                   ownerSide="enemy"
@@ -1963,9 +2009,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   boardTargetAttr={`enemy:${idx}`}
                   scrollWheelOpen={fieldWheel?.key === unit.uid}
                   scrollWheelIndex={fieldWheel?.key === unit.uid ? fieldWheel.index : 0}
+                  activeEffectMode={activeFieldEffectModes[unit.uid] ?? null}
                   scrollWheelAlignLeft={idx >= 6}
                   scrollWheelSide={settings.scrollWheelSideBySlot?.[idx] ?? 'auto'}
-                  onFieldWheelStep={(dir) => handleFieldCardWheelStep(unit.uid, dir)}
+                  onFieldWheelStep={(dir) =>
+                    handleFieldCardWheelStep(unit.uid, cardFromLibrary(unit.card), dir)
+                  }
                   ariaLabel={`Enemy ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health`}
                 />
               ) : (
@@ -2044,7 +2093,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               (!introActive && unit) ? (
                 <BattleCardTile
                   key={unit.uid}
-                  card={unit.card}
+                  card={cardFromLibrary(unit.card)}
                   cachedArtMap={cachedArtMap}
                   variant={idx === 4 ? 'hero' : 'board'}
                   ownerSide="player"
@@ -2147,9 +2196,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   boardTargetAttr={`player:${idx}`}
                   scrollWheelOpen={fieldWheel?.key === unit.uid}
                   scrollWheelIndex={fieldWheel?.key === unit.uid ? fieldWheel.index : 0}
+                  activeEffectMode={activeFieldEffectModes[unit.uid] ?? null}
                   scrollWheelAlignLeft={idx >= 6}
                   scrollWheelSide={settings.scrollWheelSideBySlot?.[idx] ?? 'auto'}
-                  onFieldWheelStep={(dir) => handleFieldCardWheelStep(unit.uid, dir)}
+                  onFieldWheelStep={(dir) =>
+                    handleFieldCardWheelStep(unit.uid, cardFromLibrary(unit.card), dir)
+                  }
                   ariaLabel={`Player ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health${
                     unit.hasAttacked ? ' (Acted)' : ' (Ready)'
                   }`}

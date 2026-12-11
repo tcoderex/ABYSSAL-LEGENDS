@@ -38,6 +38,7 @@ import type {
 } from '../types/game';
 import { GameCard } from './GameCard';
 import { BattleCardTile } from './BattleCardTile';
+import { EffectAuraOverlay } from './EffectAuraOverlay';
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
 import { ElementEmblem, PowerSocketIcon } from './PowerSocketIcon';
@@ -511,7 +512,9 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   );
 
   /** The aura only paints while the chosen artwork actually belongs to the active mode. */
-  const activeAura = activeVisualArt?.aura ?? null;
+  const activeAura = activeVisualArt?.aura
+    ? { ...activeVisualArt.aura, art: activeVisualArt.gradient }
+    : null;
   const showVisualAura = activeAura !== null;
 
   const durationLabel = durationMs === null ? '∞ INFINITE' : `${durationSeconds}s`;
@@ -1745,21 +1748,11 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                           enableTilt={false}
                         />
                         {showVisualAura && activeAura && (
-                          <React.Fragment key={previewToken}>
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute -inset-2.5 rounded-[28px] border-2 animate-pulse"
-                              style={{
-                                borderColor: activeAura.ring,
-                                boxShadow: activeAura.glow,
-                              }}
-                            />
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute inset-0 rounded-[20px] mix-blend-screen animate-pulse"
-                              style={{ background: activeAura.wash }}
-                            />
-                          </React.Fragment>
+                          <EffectAuraOverlay
+                            key={previewToken}
+                            aura={activeAura}
+                            variant="preview"
+                          />
                         )}
                       </div>
                     </div>

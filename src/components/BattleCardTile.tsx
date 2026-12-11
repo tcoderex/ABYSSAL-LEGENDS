@@ -1,11 +1,15 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Heart, Sword } from 'lucide-react';
-import type { CardData, ElementType, RarityTier } from '../types/game';
+import type { CardData, EffectModeId, ElementType, RarityTier } from '../types/game';
 import { FantasyArt } from './FantasyArt';
 import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
-import { CardScrollWheel, SCROLL_WHEEL_SLOTS } from './CardScrollWheel';
+import {
+  CardScrollWheel,
+  getScrollWheelModeTitle,
+} from './CardScrollWheel';
 import { effectAuraForMode } from '../game/effectVisuals';
+import { EffectAuraOverlay } from './EffectAuraOverlay';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -102,6 +106,7 @@ interface BattleCardTileProps {
   boardTargetAttr?: string;
   scrollWheelOpen?: boolean;
   scrollWheelIndex?: number;
+  activeEffectMode?: EffectModeId | null;
   scrollWheelAlignLeft?: boolean;
   /** Side the wheel opens on for this card: auto (room), left or right. */
   scrollWheelSide?: 'auto' | 'left' | 'right';
@@ -151,6 +156,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   boardTargetAttr,
   scrollWheelOpen = false,
   scrollWheelIndex = 0,
+  activeEffectMode = null,
   scrollWheelAlignLeft = false,
   scrollWheelSide = 'auto',
   onFieldWheelStep,
@@ -245,7 +251,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       : animState === 'lunge-down'
       ? 'animate-lunge-down'
       : animState === 'summon'
-      ? 'animate-summon-puff animate-summon-enlarge'
+      ? 'animate-summon-enlarge'
       : '';
 
   // Only cards that can actually be played/moved right now may be grabbed & rotated.
@@ -305,17 +311,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     : 1;
 
   const enlargeActive = enlargeOnHover && variant === 'hand' && hovered;
+  const summonAnimationActive = animState === 'summon';
   // Any card on the field lifts slightly and zooms a little in place on hover or while scroll wheel is open.
-  const fieldHoverZoom = (hovered || scrollWheelOpen) && isOnField && !dragOverSelf && !isDragOrigin;
-  // The field scroll wheel picks an effect mode. A card that saved artwork for that
-  // mode in the card library wears its aura while the wheel is open.
-  const wheelModeId = scrollWheelOpen
-    ? SCROLL_WHEEL_SLOTS[
-        ((scrollWheelIndex % SCROLL_WHEEL_SLOTS.length) + SCROLL_WHEEL_SLOTS.length) %
-          SCROLL_WHEEL_SLOTS.length
-      ].id
-    : null;
-  const wheelEffectAura = effectAuraForMode(card, wheelModeId);
+  const fieldHoverZoom =
+    !summonAnimationActive &&
+    (hovered || scrollWheelOpen) &&
+    isOnField &&
+    !dragOverSelf &&
+    !isDragOrigin;
+  const fieldEffectAura = effectAuraForMode(card, activeEffectMode);
 
   // The wheel is drawn in a portal over the page, so no card or row can cover it.
   // Each card opens it on the side that has room, so it never runs off the screen.
@@ -359,7 +363,9 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     : tiltScale;
   const grabLift = grab !== null && canGrab && !isDragOrigin;
   const clampTilt = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-  const card3DTransform = isDragOrigin
+  const card3DTransform = summonAnimationActive
+    ? `perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(${isOnField ? 8 : 0}px) scale(1)`
+    : isDragOrigin
     ? 'perspective(920px) rotateX(12deg) rotateY(-9deg) translate3d(0, -4px, -8px) scale(0.94)'
     : grabLift && grab
     ? `perspective(920px) rotateX(${clampTilt(tilt.rx * 0.4 + grab.rx, -30, 30)}deg) rotateY(${clampTilt(
@@ -611,22 +617,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                 }}
               />
 
-              {/* Scroll-wheel effect aura: only while the wheel is open on this card */}
-              {wheelEffectAura && (
-                <>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-10 mix-blend-screen animate-pulse"
-                    style={{ background: `${wheelEffectAura.art}, ${wheelEffectAura.wash}` }}
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-20 border-2 rounded-[2px] animate-pulse"
-                    style={{ borderColor: wheelEffectAura.ring, boxShadow: wheelEffectAura.glow }}
-                  />
-                </>
-              )}
-
               {hasFoil && (
                 <div
                   aria-hidden="true"
@@ -733,6 +723,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </span>
           </div>
         </div>
+
+        {fieldEffectAura && <EffectAuraOverlay aura={fieldEffectAura} variant="board" />}
+        {scrollWheelOpen && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-6 left-1/2 -translate-x-1/2 z-40 whitespace-nowrap rounded bg-[#14100d]/95 border border-amber-400/75 px-1.5 py-0.5 font-display text-[8px] font-bold tracking-wider text-[#f8e7c2] shadow-lg"
+          >
+            {getScrollWheelModeTitle(scrollWheelIndex)}
+          </div>
+        )}
 
         {wheelLayer}
       </div>
@@ -859,21 +859,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                 'linear-gradient(to bottom, rgba(10,11,15,0.92) 0%, rgba(10,11,15,0.68) 21%, rgba(14,11,14,0.06) 38%, rgba(14,11,14,0.08) 76%, rgba(12,10,12,0.85) 100%)',
             }}
           />
-
-          {wheelEffectAura && (
-            <>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-10 mix-blend-screen animate-pulse"
-                style={{ background: `${wheelEffectAura.art}, ${wheelEffectAura.wash}` }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-20 border-2 rounded-[2px] animate-pulse"
-                style={{ borderColor: wheelEffectAura.ring, boxShadow: wheelEffectAura.glow }}
-              />
-            </>
-          )}
 
           {(hasFoil || isHero) && (
             <div
@@ -1064,6 +1049,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       </div>
 
 
+
+      {fieldEffectAura && <EffectAuraOverlay aura={fieldEffectAura} variant="hero" />}
+      {scrollWheelOpen && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-6 left-1/2 -translate-x-1/2 z-40 whitespace-nowrap rounded bg-[#14100d]/95 border border-amber-400/75 px-1.5 py-0.5 font-display text-[8px] font-bold tracking-wider text-[#f8e7c2] shadow-lg"
+        >
+          {getScrollWheelModeTitle(scrollWheelIndex)}
+        </div>
+      )}
 
       {wheelLayer}
 
