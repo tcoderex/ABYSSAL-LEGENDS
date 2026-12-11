@@ -137,6 +137,11 @@ export default function App() {
     });
   }, []);
 
+  const handleAssignArtKey = useCallback(async (targetKey: string, url: string) => {
+    await setCachedArt(targetKey, url);
+    setCachedArtMap((prev) => ({ ...prev, [targetKey]: url }));
+  }, []);
+
   const handleUpdateSettings = (next: GameSettings) => {
     setSettings(next);
   };
@@ -274,6 +279,7 @@ export default function App() {
           onRegenerateArt={handleRegenerateArt}
           onUploadArtKey={handleUploadArtKey}
           onResetArtKey={handleResetArtKey}
+          onAssignArtKey={handleAssignArtKey}
           onBack={() => setScreen('title')}
           onDeleteCustomCard={handleDeleteCustomCard}
         />

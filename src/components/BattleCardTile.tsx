@@ -986,8 +986,11 @@ export const OrnateCardBack: React.FC<{
   className?: string;
   cachedArtMap?: Record<string, string>;
   scale?: number;
-}> = ({ className = '', cachedArtMap, scale = 1.0 }) => {
-  const cardBackSrc = cachedArtMap?.['card-back'] || BUNDLED_ART_URLS.cardBack;
+  side?: 'player' | 'enemy';
+}> = ({ className = '', cachedArtMap, scale = 1.0, side = 'player' }) => {
+  const cardBackSrc = side === 'enemy'
+    ? (cachedArtMap?.['card-back-enemy'] || cachedArtMap?.['card-back'] || BUNDLED_ART_URLS.cardBack)
+    : (cachedArtMap?.['card-back'] || BUNDLED_ART_URLS.cardBack);
   const safeScale = Number.isFinite(scale) ? Math.max(0.6, Math.min(1.5, scale)) : 1.0;
   return (
     <div

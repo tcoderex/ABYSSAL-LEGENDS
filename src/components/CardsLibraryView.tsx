@@ -2,15 +2,25 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Cog,
+  Crosshair,
+  Edit3,
+  Flame,
   Grid,
   HelpCircle,
   Image as ImageIcon,
+  Layers,
+  Palette,
   RotateCcw,
   Search,
+  Shield,
   Shuffle,
+  Skull,
   Sparkles,
+  Sword,
   Trash2,
   Upload,
+  Zap,
 } from 'lucide-react';
 import type { CardData, ElementType, RarityTier } from '../types/game';
 import { GameCard } from './GameCard';
@@ -25,16 +35,20 @@ interface CardsLibraryViewProps {
   onRegenerateArt: (key: string, prompt: string) => Promise<void>;
   onUploadArtKey?: (key: string, dataUrl: string) => Promise<void>;
   onResetArtKey?: (key: string) => Promise<void>;
+  onAssignArtKey?: (targetKey: string, url: string) => Promise<void>;
   onBack: () => void;
   onDeleteCustomCard?: (cardId: string) => void;
 }
 
-type LibraryMode = 'tutorial' | 'all' | 'arena-art';
+type MainCategory = 'general' | 'art-forge' | 'core-principles';
+type GeneralSubTab = 'tutorial' | 'all';
+type ArtForgeSubTab = 'arena-art' | 'effect-triggers' | 'attack-modes' | 'target-impacts';
+type CoreSubTab = 'trigger-abilities' | 'summoned-tokens' | 'combat-rules';
 
 const ARENA_ART_ASSETS = [
   {
     key: 'card-back',
-    title: 'Ornate Card Back',
+    title: 'Card Back',
     subtitle: 'Opponent hand & face-down dragon crest card back',
     fallbackUrl: BUNDLED_ART_URLS.cardBack,
     frameAspect: 'aspect-[3/4] max-w-[170px]',
@@ -82,16 +96,50 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   onRegenerateArt,
   onUploadArtKey,
   onResetArtKey,
+  onAssignArtKey,
   onBack,
   onDeleteCustomCard,
 }) => {
-  const [mode, setMode] = useState<LibraryMode>('tutorial');
+  const [mainCategory, setMainCategory] = useState<MainCategory>('general');
+  const [generalSubTab, setGeneralSubTab] = useState<GeneralSubTab>('tutorial');
+  const [artForgeSubTab, setArtForgeSubTab] = useState<ArtForgeSubTab>('arena-art');
+  const [coreSubTab, setCoreSubTab] = useState<CoreSubTab>('trigger-abilities');
+
   const [tutorialCardId, setTutorialCardId] = useState<string>(
     cards[0]?.id || 'card-shadow-fiend'
   );
   const [tutorialEffectOpen, setTutorialEffectOpen] = useState(false);
   const [regenBusyKey, setRegenBusyKey] = useState<string | null>(null);
   const [regenError, setRegenError] = useState<string | null>(null);
+  const [modifyingAsset, setModifyingAsset] = useState<{
+    key: string;
+    title: string;
+    prompt: string;
+  } | null>(null);
+
+  const [customCardBackKeys, setCustomCardBackKeys] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('saved_custom_card_back_keys');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return [];
+  });
+
+  const [assigningCardBack, setAssigningCardBack] = useState<{
+    key: string;
+    title: string;
+    src: string;
+  } | null>(null);
+
+  const handleAddNewCardBack = () => {
+    soundEngine.playClick();
+    const newKey = `card-back-custom-${Date.now()}`;
+    setModifyingAsset({
+      key: newKey,
+      title: 'New Custom Card Back',
+      prompt: 'Dark fantasy ornate trading card back featuring dragon crest and golden runic filigree',
+    });
+  };
 
   // Filters for Show All Cards
   const [searchQuery, setSearchQuery] = useState('');
@@ -155,6 +203,24 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     }
   };
 
+  const handleRegenAssetArtWithPrompt = async (key: string, prompt: string) => {
+    soundEngine.playClick();
+    setRegenError(null);
+    setRegenBusyKey(key);
+    try {
+      await onRegenerateArt(key, prompt);
+      if (key.startsWith('card-back-custom-') && !customCardBackKeys.includes(key)) {
+        const updated = [...customCardBackKeys, key];
+        setCustomCardBackKeys(updated);
+        localStorage.setItem('saved_custom_card_back_keys', JSON.stringify(updated));
+      }
+    } catch (err) {
+      setRegenError(err instanceof Error ? err.message : 'Failed to paint asset art.');
+    } finally {
+      setRegenBusyKey(null);
+    }
+  };
+
   const handleFileUpload = (key: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -176,7 +242,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-full overflow-x-hidden bg-[#0d1016] text-[#f3ead8] flex flex-col">
-      {/* Top Bar */}
+      {/* Top Header Bar */}
       <div className="border-b border-[#5b472f] bg-[#171311] px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <button
@@ -200,63 +266,216 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
           </div>
         </div>
 
-        {/* Two Mode Tabs matching Screenshot 3 */}
+        {/* Top 3 Main Category Cards (Matching User Mockup) */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => {
               soundEngine.playClick();
-              setMode('tutorial');
+              setMainCategory('general');
             }}
-            className={`px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer whitespace-nowrap transition-all ${
-              mode === 'tutorial'
-                ? 'btn-bronze-gold text-amber-100 ring-2 ring-amber-300/60'
-                : 'btn-bronze-stone text-[#cfc2ab]'
+            className={`px-4 py-2 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all border ${
+              mainCategory === 'general'
+                ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-amber-400 text-amber-200 shadow-[0_0_15px_rgba(251,191,36,0.4)]'
+                : 'bg-[#181310] border-[#5a442e] text-[#a99a82] hover:border-[#8f6e43] hover:text-[#d6c4a8]'
             }`}
           >
-            <BookOpen className="w-4 h-4" />
-            Tutorial Show
+            <BookOpen className="w-4 h-4 text-amber-300" />
+            GENERAL ARCHIVES
           </button>
 
           <button
             type="button"
             onClick={() => {
               soundEngine.playClick();
-              setMode('all');
+              setMainCategory('art-forge');
             }}
-            className={`px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer whitespace-nowrap transition-all ${
-              mode === 'all'
-                ? 'btn-bronze-gold text-amber-100 ring-2 ring-amber-300/60'
-                : 'btn-bronze-stone text-[#cfc2ab]'
+            className={`px-4 py-2 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all border ${
+              mainCategory === 'art-forge'
+                ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-amber-400 text-amber-200 shadow-[0_0_15px_rgba(251,191,36,0.4)]'
+                : 'bg-[#181310] border-[#5a442e] text-[#a99a82] hover:border-[#8f6e43] hover:text-[#d6c4a8]'
             }`}
           >
-            <Grid className="w-4 h-4" />
-            Show All Cards ({cards.length})
+            <Palette className="w-4 h-4 text-amber-300" />
+            ART &amp; ARENA FORGE
           </button>
 
           <button
             type="button"
             onClick={() => {
               soundEngine.playClick();
-              setMode('arena-art');
+              setMainCategory('core-principles');
             }}
-            className={`px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer whitespace-nowrap transition-all ${
-              mode === 'arena-art'
-                ? 'btn-bronze-gold text-amber-100 ring-2 ring-amber-300/60'
-                : 'btn-bronze-stone text-[#cfc2ab]'
+            className={`px-4 py-2 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all border ${
+              mainCategory === 'core-principles'
+                ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-amber-400 text-amber-200 shadow-[0_0_15px_rgba(251,191,36,0.4)]'
+                : 'bg-[#181310] border-[#5a442e] text-[#a99a82] hover:border-[#8f6e43] hover:text-[#d6c4a8]'
             }`}
           >
-            <ImageIcon className="w-4 h-4" />
-            Arena &amp; Pile Art
+            <Cog className="w-4 h-4 text-amber-300" />
+            CORE PRINCIPLES
           </button>
         </div>
       </div>
 
-      {/* Main Content */}
+      {/* Sub-Navigation Bar matching Mockup */}
+      <div className="bg-[#120f0d] border-b border-[#433120] px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-2">
+        {mainCategory === 'general' && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setGeneralSubTab('tutorial');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                generalSubTab === 'tutorial'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              TUTORIAL GUIDE
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setGeneralSubTab('all');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                generalSubTab === 'all'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Grid className="w-3.5 h-3.5" />
+              ALL CARDS ({cards.length})
+            </button>
+          </>
+        )}
+
+        {mainCategory === 'art-forge' && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setArtForgeSubTab('arena-art');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                artForgeSubTab === 'arena-art'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              ARENA &amp; PILE ARTWORK
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setArtForgeSubTab('effect-triggers');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                artForgeSubTab === 'effect-triggers'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              EFFECT TRIGGERS
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setArtForgeSubTab('attack-modes');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                artForgeSubTab === 'attack-modes'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Sword className="w-3.5 h-3.5" />
+              ATTACK MODES
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setArtForgeSubTab('target-impacts');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                artForgeSubTab === 'target-impacts'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Crosshair className="w-3.5 h-3.5" />
+              TARGET IMPACTS
+            </button>
+          </>
+        )}
+
+        {mainCategory === 'core-principles' && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setCoreSubTab('trigger-abilities');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                coreSubTab === 'trigger-abilities'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Skull className="w-3.5 h-3.5 text-purple-300" />
+              TRIGGER ABILITIES
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setCoreSubTab('summoned-tokens');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                coreSubTab === 'summoned-tokens'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 text-sky-300" />
+              SUMMONED TOKENS
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setCoreSubTab('combat-rules');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                coreSubTab === 'combat-rules'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5 text-emerald-300" />
+              COMBAT RULES
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Main Content Area */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        {mode === 'tutorial' && tutorialCard && (
+        {/* ================= GENERAL ARCHIVES ================= */}
+        {mainCategory === 'general' && generalSubTab === 'tutorial' && tutorialCard && (
           <div className="space-y-8">
-            {/* Tutorial Controls Header */}
             <div className="fantasy-panel rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <HelpCircle className="w-6 h-6 text-amber-300 shrink-0" />
@@ -297,9 +516,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
               </div>
             </div>
 
-            {/* 2-Column Anatomy Showcase matching Screenshot 4 */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* Left: Interactive Showcase Card */}
               <div className="lg:col-span-5 flex flex-col items-center fantasy-panel rounded-xl p-6">
                 <div className="mb-3 inline-flex items-center gap-2 px-4 py-1.5 rounded-md bg-[#181412] border border-[#7c613d] text-xs font-display font-bold tracking-wider text-amber-200">
                   <Sparkles className="w-3.5 h-3.5 text-amber-300" />
@@ -339,7 +556,6 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                 )}
               </div>
 
-              {/* Right: Anatomy Guide + 5 Power-Up Sockets */}
               <div className="lg:col-span-7 space-y-6">
                 <div className="fantasy-panel rounded-xl p-6">
                   <h3 className="font-display text-lg font-bold tracking-wider text-[#f5d28c] mb-4">
@@ -381,7 +597,6 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                   </div>
                 </div>
 
-                {/* 5 Power-Up Sockets Panel matching Screenshot 4 Panel 3 */}
                 <div className="fantasy-panel rounded-xl p-6">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="font-display text-lg font-bold tracking-wider text-[#f5d28c]">
@@ -420,9 +635,8 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
           </div>
         )}
 
-        {mode === 'all' && (
+        {mainCategory === 'general' && generalSubTab === 'all' && (
           <div className="space-y-6">
-            {/* Filter Toolbar */}
             <div className="fantasy-panel rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
               <div className="relative flex-1 min-w-[240px]">
                 <Search className="w-4 h-4 text-[#a9987e] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -513,7 +727,8 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
           </div>
         )}
 
-        {mode === 'arena-art' && (
+        {/* ================= ART & ARENA FORGE ================= */}
+        {mainCategory === 'art-forge' && artForgeSubTab === 'arena-art' && (
           <div className="space-y-6">
             <div className="fantasy-panel rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -576,11 +791,26 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => handleRegenAssetArt(asset.key, asset.title)}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          if (asset.key === 'card-back') {
+                            setAssigningCardBack({
+                              key: 'card-back',
+                              title: 'Card Backs Collection',
+                              src: resolvedSrc,
+                            });
+                          } else {
+                            setModifyingAsset({
+                              key: asset.key,
+                              title: asset.title,
+                              prompt: AI_ART_PROMPTS[asset.key]?.prompt || asset.subtitle,
+                            });
+                          }
+                        }}
                         className="flex-1 min-w-[130px] btn-bronze-gold px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        {isBusy ? 'Painting AI...' : 'Regenerate AI'}
+                        <Edit3 className="w-3.5 h-3.5" />
+                        {isBusy ? 'Painting AI...' : asset.key === 'card-back' ? 'Card Backs Collection' : 'Modify Artwork'}
                       </button>
 
                       {onUploadArtKey && (
@@ -615,6 +845,178 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {mainCategory === 'art-forge' && artForgeSubTab === 'effect-triggers' && (
+          <div className="space-y-6">
+            <div className="fantasy-panel rounded-xl p-6">
+              <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
+                EFFECT TRIGGERS &amp; STATUS CONDITIONS
+              </h2>
+              <p className="text-sm text-[#c8b99f] mb-6">
+                Cards inflict ongoing status effects and power triggers during tactical combat. Here is how each status operates:
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="fantasy-inset rounded-lg p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-amber-400 font-display font-bold">
+                    <Flame className="w-5 h-5" />
+                    <span>BURN &amp; MAGMA</span>
+                  </div>
+                  <p className="text-xs text-[#d6c9b2] leading-relaxed">
+                    Deals ongoing fire damage at the start of the afflicted unit&apos;s turn and scales critical executioner abilities.
+                  </p>
+                </div>
+                <div className="fantasy-inset rounded-lg p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-purple-400 font-display font-bold">
+                    <Skull className="w-5 h-5" />
+                    <span>SKULL CURSE &amp; VOID</span>
+                  </div>
+                  <p className="text-xs text-[#d6c9b2] leading-relaxed">
+                    Reduces enemy attack power by 25% and leeches health back to the caster whenever the cursed unit casts an ability.
+                  </p>
+                </div>
+                <div className="fantasy-inset rounded-lg p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-sky-400 font-display font-bold">
+                    <Zap className="w-5 h-5" />
+                    <span>HASTE &amp; OVERCHARGE</span>
+                  </div>
+                  <p className="text-xs text-[#d6c9b2] leading-relaxed">
+                    Boosts casting speed and overcharges abilities when the caster&apos;s power exceeds the defender&apos;s rating.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {mainCategory === 'art-forge' && artForgeSubTab === 'attack-modes' && (
+          <div className="space-y-6">
+            <div className="fantasy-panel rounded-xl p-6">
+              <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
+                BATTLEFIELD ATTACK MODES
+              </h2>
+              <p className="text-sm text-[#c8b99f] mb-6">
+                Hovering over a card on the field and scrolling the mouse wheel opens the curved 5-hexagon effect wheel, letting you select between Strike, Heal, Shield, Lightning, and Curse modes.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                {[
+                  { title: 'Strike Mode', desc: 'Direct weapon strike inflicting base attack damage plus elemental scaling.' },
+                  { title: 'Healing Mode', desc: 'Restores health to damaged allies on the board with glowing vitality.' },
+                  { title: 'Shield Mode', desc: 'Erects an arcane barrier absorbing incoming strike damage.' },
+                  { title: 'Chain Lightning', desc: 'Arcs high-voltage energy through enemy defenses.' },
+                  { title: 'Curse Mode', desc: 'Afflicts foes with shadow hexes and soul drain.' },
+                ].map((modeItem, idx) => (
+                  <div key={idx} className="fantasy-inset rounded-lg p-4 text-center space-y-2">
+                    <div className="font-display text-sm font-bold text-amber-300">{modeItem.title}</div>
+                    <p className="text-xs text-[#b8aa93] leading-snug">{modeItem.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {mainCategory === 'art-forge' && artForgeSubTab === 'target-impacts' && (
+          <div className="space-y-6">
+            <div className="fantasy-panel rounded-xl p-6">
+              <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
+                TARGETING &amp; IMPACT MECHANICS
+              </h2>
+              <p className="text-sm text-[#c8b99f] mb-6">
+                Tactical combat uses dynamic targeting diamonds and beam VFX to indicate valid targets (enemies for strikes/curses, allies for heals/shields).
+              </p>
+              <div className="fantasy-inset rounded-lg p-5 space-y-3">
+                <div className="text-sm font-bold text-amber-200">Interactive Targeting Rules</div>
+                <ul className="list-disc list-inside text-xs text-[#d6c9b2] space-y-2">
+                  <li>Selecting a ready unit on your board highlights valid enemy targets with pulsating red/purple rings.</li>
+                  <li>Healer units highlight friendly wounded allies with emerald target indicators.</li>
+                  <li>Dragging cards across the field or clicking targets triggers animated impact shockwaves and floating damage/heal numbers.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= CORE PRINCIPLES ================= */}
+        {mainCategory === 'core-principles' && coreSubTab === 'trigger-abilities' && (
+          <div className="space-y-6">
+            <div className="fantasy-panel rounded-xl p-6">
+              <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
+                TRIGGER ABILITIES (DEATHRATTLE, ON SUMMON, PASSIVES)
+              </h2>
+              <p className="text-sm text-[#c8b99f] mb-6">
+                Advanced combat cards feature automated triggers that fire when units enter the battlefield, cast abilities, or fall in combat.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="fantasy-inset rounded-lg p-4 space-y-2">
+                  <div className="font-display text-sm font-bold text-purple-300">ON SUMMON</div>
+                  <p className="text-xs text-[#d6c9b2] leading-snug">
+                    Triggers immediate surge damage, armor gain, or card draw the moment the unit is summoned from hand into a board slot.
+                  </p>
+                </div>
+                <div className="fantasy-inset rounded-lg p-4 space-y-2">
+                  <div className="font-display text-sm font-bold text-amber-300">DEATHRATTLE</div>
+                  <p className="text-xs text-[#d6c9b2] leading-snug">
+                    Fires a final vengeance strike or graveyard echo when the unit&apos;s health reaches zero and it is sent to the graveyard.
+                  </p>
+                </div>
+                <div className="fantasy-inset rounded-lg p-4 space-y-2">
+                  <div className="font-display text-sm font-bold text-sky-300">PASSIVE TRIGGERS</div>
+                  <p className="text-xs text-[#d6c9b2] leading-snug">
+                    Continuous auras and stat scaling that enhance adjacent allies or weaken opposing vanguard units each turn.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {mainCategory === 'core-principles' && coreSubTab === 'summoned-tokens' && (
+          <div className="space-y-6">
+            <div className="fantasy-panel rounded-xl p-6">
+              <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
+                SUMMONED TOKENS &amp; FIELD MECHANICS
+              </h2>
+              <p className="text-sm text-[#c8b99f] mb-6">
+                Each player controls a mirrored 9-slot tactical battlefield (Slots 1–4, Center Hero Slot 5, Slots 6–9).
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div className="fantasy-inset rounded-lg p-4 space-y-2">
+                  <div className="font-display text-sm font-bold text-amber-300">SUMMON LIMIT (2 PER TURN)</div>
+                  <p className="text-xs text-[#d6c9b2]">
+                    You may summon up to two cards from your hand into open board slots per turn before striking with your active roster.
+                  </p>
+                </div>
+                <div className="fantasy-inset rounded-lg p-4 space-y-2">
+                  <div className="font-display text-sm font-bold text-sky-300">REPOSITIONING &amp; SWAPPING</div>
+                  <p className="text-xs text-[#d6c9b2]">
+                    Units that have already attacked can be dragged and dropped onto other friendly slots to reposition or swap places.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {mainCategory === 'core-principles' && coreSubTab === 'combat-rules' && (
+          <div className="space-y-6">
+            <div className="fantasy-panel rounded-xl p-6">
+              <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
+                COMBAT RULES &amp; TURN PHASES
+              </h2>
+              <p className="text-sm text-[#c8b99f] mb-6">
+                Master the flow of battle to outmaneuver the AI opponent and claim victory.
+              </p>
+              <div className="fantasy-inset rounded-lg p-5 space-y-3">
+                <ol className="list-decimal list-inside text-xs text-[#d6c9b2] space-y-2">
+                  <li><strong>Turn Start &amp; Draw:</strong> Draw cards from your deck and refresh status ticks (Burn damage, cooldown decrements).</li>
+                  <li><strong>Summon Phase:</strong> Deploy up to 2 cards from your hand into open slots on your 9-slot board.</li>
+                  <li><strong>Combat Phase:</strong> Select ready units and strike enemy combatants or opposing commanders.</li>
+                  <li><strong>End Turn:</strong> Pass the turn to the AI opponent, who executes automated tactical summons and strikes.</li>
+                </ol>
+              </div>
             </div>
           </div>
         )}
@@ -671,6 +1073,138 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                   CLOSE
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modifyingAsset && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="relative w-full max-w-[560px] fantasy-panel rounded-xl p-6 text-[#f3ead8]">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-display text-lg font-bold text-[#f5cf87] flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-amber-400" />
+                MODIFY ARTWORK: {modifyingAsset.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModifyingAsset(null)}
+                className="w-7 h-7 rounded bg-[#99382f] text-white flex items-center justify-center font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-[#cbb89a] mb-4">
+              Edit the AI generation prompt/description for this asset below. When you click Regenerate with AI, it will paint a new dark-fantasy illustration and auto-update across the battlefield.
+            </p>
+            <div className="space-y-3 mb-5">
+              <label className="block text-xs font-display font-bold text-amber-200 uppercase tracking-wider">
+                AI Illustration Prompt
+              </label>
+              <textarea
+                value={modifyingAsset.prompt}
+                onChange={(e) =>
+                  setModifyingAsset({ ...modifyingAsset, prompt: e.target.value })
+                }
+                rows={4}
+                className="w-full bg-[#0a080d] border border-[#715635] rounded-lg p-3 text-sm text-[#f3ead8] focus:outline-none focus:border-amber-400"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setModifyingAsset(null)}
+                className="btn-bronze-stone px-4 py-2 rounded text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={regenBusyKey === modifyingAsset.key}
+                onClick={async () => {
+                  const key = modifyingAsset.key;
+                  const prompt = modifyingAsset.prompt;
+                  setModifyingAsset(null);
+                  await handleRegenAssetArtWithPrompt(key, prompt);
+                }}
+                className="btn-bronze-gold px-5 py-2 rounded font-display text-xs font-bold tracking-wider cursor-pointer disabled:opacity-50 flex items-center gap-2"
+              >
+                <Sparkles className="w-4 h-4" />
+                {regenBusyKey === modifyingAsset?.key ? 'Painting AI...' : 'Regenerate with AI'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {assigningCardBack && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="relative w-full max-w-[440px] fantasy-panel rounded-xl p-6 text-[#f3ead8] text-center">
+            <h3 className="font-display text-lg font-bold text-[#f5cf87] mb-2">
+              ASSIGN CARD BACK
+            </h3>
+            <p className="text-xs text-[#cbb89a] mb-4">
+              Choose whether to equip this card back for yourself (Player) or for the Enemy.
+            </p>
+            <div className="flex justify-center mb-5">
+              <div className="w-[120px] aspect-[3/4] rounded-lg overflow-hidden border-2 border-amber-400 shadow-xl">
+                <img src={assigningCardBack.src} alt="Card Back Preview" className="w-full h-full object-cover" />
+              </div>
+            </div>
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  soundEngine.playClick();
+                  await onAssignArtKey?.('card-back', assigningCardBack.src);
+                  setAssigningCardBack(null);
+                }}
+                className="w-full btn-bronze-gold py-2.5 rounded font-display text-xs font-bold tracking-wider cursor-pointer"
+              >
+                Assign to Player (Me)
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  soundEngine.playClick();
+                  await onAssignArtKey?.('card-back-enemy', assigningCardBack.src);
+                  setAssigningCardBack(null);
+                }}
+                className="w-full btn-bronze-purple py-2.5 rounded font-display text-xs font-bold tracking-wider cursor-pointer"
+              >
+                Assign to Enemy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const key = assigningCardBack.key;
+                  const src = assigningCardBack.src;
+                  setAssigningCardBack(null);
+                  setModifyingAsset({
+                    key,
+                    title: 'Modify Card Back Prompt',
+                    prompt: AI_ART_PROMPTS[key]?.prompt || 'Dark fantasy ornate trading card back',
+                  });
+                }}
+                className="w-full btn-bronze-stone py-2 rounded text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                Modify Artwork Prompt
+              </button>
+              <button
+                type="button"
+                onClick={() => setAssigningCardBack(null)}
+                className="w-full py-1.5 text-xs text-[#b5a58d] hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
             </div>
           </div>
         </div>

@@ -1800,7 +1800,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   className={idx > 0 ? '-ml-2 sm:-ml-2.5' : ''}
                   style={{ transform: `translateY(${arcY}px) rotate(${deg}deg)`, visibility: hidden ? 'hidden' : undefined }}
                 >
-                  <OrnateCardBack cachedArtMap={cachedArtMap} scale={settings.enemyHandCardScale} />
+                  <OrnateCardBack cachedArtMap={cachedArtMap} scale={settings.enemyHandCardScale} side="enemy" />
                 </div>
               );
             })}
@@ -2647,7 +2647,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           style={{ opacity: 0, willChange: 'transform, opacity' }}
           aria-hidden="true"
         >
-          <OrnateCardBack cachedArtMap={cachedArtMap} scale={settings.enemyHandCardScale} />
+          <OrnateCardBack cachedArtMap={cachedArtMap} scale={settings.enemyHandCardScale} side="enemy" />
         </div>
       )}
 
@@ -2660,7 +2660,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           aria-hidden="true"
         >
           <div className="relative">
-            <OrnateCardBack cachedArtMap={cachedArtMap} scale={settings.enemyHandCardScale} />
+            <OrnateCardBack cachedArtMap={cachedArtMap} scale={settings.enemyHandCardScale} side="enemy" />
             <div className="pointer-events-none absolute -top-2 -left-2 w-6 h-6">
               <svg viewBox="0 0 24 24" className="w-6 h-6 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" fill="none">
                 <path d="M3 2 L3 18 L8 14 L11 20 L14 19 L11 13 L17 13 Z" fill="#f5cf87" stroke="#1c1612" strokeWidth="1.2" />
