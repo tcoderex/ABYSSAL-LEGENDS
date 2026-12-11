@@ -2,6 +2,8 @@ import type { CardData, EffectArtByMode, EffectModeId, VisualArtId } from '../ty
 
 /** Aura painted over a card that wears one of the visual artworks. */
 export interface VisualArtAura {
+  /** The exact artwork gradient selected in Cards Libraries → Effect Triggers. */
+  art: string;
   /** Colour of the outer ring around the card. */
   ring: string;
   /** Outer glow, as a box-shadow shorthand. */
@@ -16,8 +18,11 @@ export interface VisualArtOption {
   label: string;
   /** Thumbnail gradient drawn on the swatch button. */
   gradient: string;
-  /** Aura painted over the card preview — absent for the bare "none" swatch. */
-  aura?: VisualArtAura;
+  /**
+   * Aura painted over the card preview — absent for the bare "none" swatch.
+   * `art` is filled from this option's own gradient when the aura is read.
+   */
+  aura?: Omit<VisualArtAura, 'art'>;
 }
 
 /** The five effect modes, in scroll-wheel order. */
@@ -149,5 +154,7 @@ export function effectAuraForMode(
   const art = saved ?? applied;
   if (!art || art === 'none') return null;
   if (!isVisualArtForMode(mode, art)) return null;
-  return visualArtOptionsFor(mode).find((option) => option.id === art)?.aura ?? null;
+  const option = visualArtOptionsFor(mode).find((candidate) => candidate.id === art);
+  if (!option?.aura) return null;
+  return { ...option.aura, art: option.gradient };
 }

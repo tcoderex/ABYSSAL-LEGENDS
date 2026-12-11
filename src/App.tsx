@@ -160,12 +160,15 @@ export default function App() {
     // The field scroll wheel follows its own size and opacity settings.
     root.style.setProperty('--scroll-wheel-scale', String(settings.scrollWheelScale ?? 1));
     root.style.setProperty('--scroll-wheel-opacity', String(settings.scrollWheelOpacity ?? 1));
+    // How long a summoned monster waits before its grow pop starts.
+    root.style.setProperty('--summon-enlarge-delay', `${settings.summonEnlargeDelayMs ?? 150}ms`);
   }, [
     settings.powerBadgeScale,
     settings.powerBadgeOffsetX,
     settings.powerBadgeOffsetY,
     settings.scrollWheelScale,
     settings.scrollWheelOpacity,
+    settings.summonEnlargeDelayMs,
   ]);
 
   const handleSaveCustomCard = (newCard: CardData) => {

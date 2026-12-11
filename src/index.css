@@ -342,32 +342,48 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
   animation: emberRise 1.7s ease-out infinite;
 }
 
+/* A summoned card just fades in at its normal size... */
 @keyframes summonPuff {
   0% {
     opacity: 0;
-    transform: perspective(900px) rotateX(42deg) scale(1.42) translateY(-30px);
-    filter: brightness(2.4) saturate(1.35);
-  }
-  40% {
-    opacity: 1;
-    transform: perspective(900px) rotateX(14deg) scale(1.12) translateY(-6px);
-    filter: brightness(1.5) saturate(1.15);
-  }
-  58% {
-    transform: perspective(900px) rotateX(0deg) scale(0.93) translateY(4px);
-    filter: brightness(0.9);
-  }
-  76% {
-    transform: perspective(900px) rotateX(0deg) scale(1.04) translateY(-1px);
   }
   100% {
     opacity: 1;
-    transform: perspective(900px) rotateX(0deg) scale(1) translateY(0);
   }
 }
 
 .animate-summon-puff {
-  animation: summonPuff 640ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: summonPuff 220ms ease-out backwards;
+}
+
+/* ...then, after the delay set in the options, it grows and settles. */
+@keyframes summonEnlarge {
+  0% {
+    /* Hold the newly summoned monster slightly small until the configured delay ends. */
+    transform: perspective(900px) rotateX(0deg) scale(0.82) translateY(4px);
+    filter: brightness(1);
+  }
+  32% {
+    transform: perspective(900px) rotateX(10deg) scale(1.16) translateY(-8px);
+    filter: brightness(1.45) saturate(1.2);
+  }
+  58% {
+    transform: perspective(900px) rotateX(0deg) scale(0.95) translateY(3px);
+    filter: brightness(1.05);
+  }
+  78% {
+    transform: perspective(900px) rotateX(0deg) scale(1.03) translateY(-1px);
+    filter: brightness(1);
+  }
+  100% {
+    transform: perspective(900px) rotateX(0deg) scale(1) translateY(0);
+    filter: brightness(1);
+  }
+}
+
+.animate-summon-enlarge {
+  animation: summonEnlarge 620ms cubic-bezier(0.22, 1, 0.36, 1)
+    var(--summon-enlarge-delay, 0ms) backwards;
 }
 
 @keyframes scrollWheelAppear {
@@ -582,6 +598,7 @@ body.abyssal-card-grabbing * {
   .animate-shield-dome,
   .animate-ember-rise,
   .animate-summon-puff,
+  .animate-summon-enlarge,
   .animate-torch-flicker,
   .animate-graveyard-soul,
   .animate-selected-glow,
@@ -611,4 +628,26 @@ body.abyssal-card-grabbing * {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #7d603b;
+}
+
+/* ---- Battle start hero smoke ---- */
+@keyframes introSmokeRise {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.55);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  60% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-48px) scale(1.95);
+  }
+}
+
+.animate-intro-smoke {
+  animation: introSmokeRise 1.7s ease-out infinite;
 }

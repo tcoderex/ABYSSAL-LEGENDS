@@ -22,6 +22,7 @@ import {
   type GridCombatHitEvent,
 } from '../game/battleGridLogic';
 import { getExplainBannerText, stepScrollWheelIndex } from '../game/cardLogic';
+import { summonArtColors } from '../game/summonVisuals';
 import {
   BASE_MONSTER_WIDTH,
   BASE_HERO_WIDTH,
@@ -175,6 +176,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [selectedAttackerSlot, setSelectedAttackerSlot] = useState<number | null>(null);
   const [effectOpenKeys, setEffectOpenKeys] = useState<Record<string, boolean>>({});
   const [fieldWheel, setFieldWheel] = useState<{ key: string; index: number } | null>(null);
+  // Remember the last effect selected for each field card. Reopening a wheel for
+  // the same card continues from that effect instead of jumping back to Strike.
+  const fieldWheelIndexByKeyRef = useRef<Record<string, number>>({});
+  const [summoningKeys, setSummoningKeys] = useState<Record<string, boolean>>({});
   const wheelHideTimerRef = useRef<number | null>(null);
   const [hoverCardExplain, setHoverCardExplain] = useState<string | null>(null);
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewTarget | null>(null);
@@ -676,7 +681,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           if (sumRes.summoned) {
             let working = sumRes.nextState;
             setGrid(working);
-            spawnSummonPortal('enemy', pending.slot, pending.card.element);
+            spawnSummonPortal('enemy', pending.slot, pending.card.element, pending.card.summonArt);
+            setSummoningKeys((current) => ({ ...current, [sumRes.nextState.enemyBoard[pending.slot]?.uid ?? '']: true }));
+            scheduleTimeout(() => {
+              const summonedUnit = sumRes.nextState.enemyBoard[pending.slot];
+              if (summonedUnit) {
+                setSummoningKeys((current) => {
+                  const next = { ...current };
+                  delete next[summonedUnit.uid];
+                  return next;
+                });
+              }
+            }, 900);
             const pos = getSlotCenter('enemy', pending.slot);
             const beam = getElementBeamColors(pending.card.element);
             vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
@@ -768,6 +784,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const portraitMs = Math.max(1000, settings.heroPortraitShowMs ?? 3000);
     const transformMs = Math.max(300, settings.heroCardTransformMs ?? 700);
     const summonMs = Math.max(300, settings.heroSummonTransitionMs ?? 1200);
+    // Intro turned off: skip the hero summon and go straight to the first draw.
+    if (settings.playBattleIntro === false) {
+      setIntroActive(false);
+      setIsPaused(false);
+      prevHandRef.current = [];
+      setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
+      return;
+    }
     setIntroActive(true);
     setIntroPhase('fadein');
     setIsPaused(true);
@@ -782,8 +806,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setArenaShake(true);
       const pHero = grid.playerBoard[4];
       const eHero = grid.enemyBoard[4];
-      if (pHero) spawnSummonPortal('player', 4, pHero.card.element);
-      if (eHero) spawnSummonPortal('enemy', 4, eHero.card.element);
+      if (pHero) spawnSummonPortal('player', 4, pHero.card.element, pHero.card.summonArt);
+      if (eHero) spawnSummonPortal('enemy', 4, eHero.card.element, eHero.card.summonArt);
     }, fadeInMs + portraitMs + transformMs);
     const t4 = window.setTimeout(() => {
       setArenaShake(false);
@@ -1013,13 +1037,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setFieldWheel(null);
       wheelHideTimerRef.current = null;
     }, durationMs);
-    setFieldWheel((prev) => ({
-      key: cardKey,
-      index:
+    setFieldWheel((prev) => {
+      const currentIndex =
         prev?.key === cardKey
-          ? stepScrollWheelIndex(prev.index, dir, SCROLL_WHEEL_SLOTS.length)
-          : 0,
-    }));
+          ? prev.index
+          : fieldWheelIndexByKeyRef.current[cardKey] ?? 0;
+      const nextIndex = stepScrollWheelIndex(currentIndex, dir, SCROLL_WHEEL_SLOTS.length);
+      fieldWheelIndexByKeyRef.current[cardKey] = nextIndex;
+      return {
+      key: cardKey,
+        index: nextIndex,
+      };
+    });
   };
 
   const resetMatch = () => {
@@ -1030,6 +1059,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       wheelHideTimerRef.current = null;
     }
     setFieldWheel(null);
+    fieldWheelIndexByKeyRef.current = {};
+    setSummoningKeys({});
     setHoverCardExplain(null);
     closeHoverImmediately();
     setGrid(
@@ -1075,13 +1106,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const spawnSummonPortal = (
     side: 'player' | 'enemy',
     slot: number,
-    element: CardData['element']
+    element: CardData['element'],
+    summonArt?: CardData['summonArt']
   ) => {
     const el =
       side === 'player' ? playerSlotRefs.current[slot] : enemySlotRefs.current[slot];
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const beam = getElementBeamColors(element);
+    const beam = summonArtColors(summonArt, element);
     const key = `summon-fx-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     setSummonFxList((cur) => [
       ...cur,
@@ -1115,7 +1147,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setGrid(res.nextState);
     setSelectedHandIdx(null);
     setDragSource(null);
-    spawnSummonPortal('player', slotIndex, card.element);
+    const summonedUnit = res.nextState.playerBoard[slotIndex];
+    if (summonedUnit) {
+      setSummoningKeys((current) => ({ ...current, [summonedUnit.uid]: true }));
+      scheduleTimeout(() => {
+        setSummoningKeys((current) => {
+          const next = { ...current };
+          delete next[summonedUnit.uid];
+          return next;
+        });
+      }, 900);
+    }
+    spawnSummonPortal('player', slotIndex, card.element, card.summonArt);
 
     scheduleTimeout(() => {
       const pos = getSlotCenter('player', slotIndex);
@@ -1867,6 +1910,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   animState={
                     heroRevealActive && idx === 4
                       ? 'summon'
+                      : summoningKeys[unit.uid]
+                      ? 'summon'
                       : hitSlot?.side === 'enemy' && hitSlot.slot === idx
                       ? 'hit'
                       : attackingSlot?.side === 'enemy' && attackingSlot.slot === idx
@@ -2063,6 +2108,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   animState={
                     heroRevealActive && idx === 4
                       ? 'summon'
+                      : summoningKeys[unit.uid]
+                      ? 'summon'
                       : hitSlot?.side === 'player' && hitSlot.slot === idx
                       ? 'hit'
                       : attackingSlot?.side === 'player' && attackingSlot.slot === idx
@@ -2153,33 +2200,45 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     transition: `opacity ${Math.max(300, settings.introFadeInMs ?? 1000)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
                   }}
                 >
-                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]" style={{ borderRadius: introPhase === 'portraits' || introPhase === 'fadein' ? '9999px' : '14px', transition: `border-radius ${Math.max(300, settings.heroCardTransformMs ?? 700)}ms ease-in` }}>
-                    {(introPhase === 'transform' || introPhase === 'summon') && grid.enemyBoard[4] ? (
-                      <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.32)' }}>
-                        <BattleCardTile
-                          card={grid.enemyBoard[4].card}
-                          cachedArtMap={cachedArtMap}
-                          variant="hero"
-                          ownerSide="enemy"
-                          currentHealth={grid.enemyBoard[4].currentHealth}
-                          maxHealth={grid.enemyBoard[4].maxHealth}
-                          attackOverride={grid.enemyBoard[4].attack}
-                          isCommander={grid.enemyBoard[4].isCommander}
-                          cardScale={1}
-                          animDurationMs={heroSummonDurationMs}
+                  {/* Hero card wrapped in rising smoke — no portrait circle */}
+                  <div className="relative w-[150px] h-[208px] sm:w-[180px] sm:h-[248px]">
+                    <div aria-hidden="true" className="pointer-events-none absolute -inset-10">
+                      {[0, 1, 2, 3, 4].map((i) => (
+                        <span
+                          key={i}
+                          className="absolute animate-intro-smoke rounded-full blur-2xl"
+                          style={{
+                            left: `${6 + i * 19}%`,
+                            bottom: `${4 + (i % 3) * 18}%`,
+                            width: '80%',
+                            height: '80%',
+                            background:
+                              i % 2 === 0
+                                ? 'radial-gradient(circle, rgba(148,163,184,0.5) 0%, rgba(148,163,184,0) 70%)'
+                                : 'radial-gradient(circle, rgba(251,191,36,0.42) 0%, rgba(251,191,36,0) 70%)',
+                            animationDelay: `${i * 0.18}s`,
+                          }}
                         />
-                      </div>
-                    ) : (
-                      grid.enemyBoard[4]?.card && (
-                        <FantasyArt
-                          artKey={grid.enemyBoard[4].card.artKey}
-                          customArtUrl={grid.enemyBoard[4].card.customArtUrl}
-                          cachedArtMap={cachedArtMap}
-                          alt={grid.enemyBoard[4].card.name}
-                          className="w-full h-full object-cover"
-                        />
-                      )
-                    )}
+                      ))}
+                    </div>
+                    <div className="relative w-full h-full overflow-hidden rounded-[14px] border-2 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
+                      {grid.enemyBoard[4] ? (
+                        <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.3)' }}>
+                          <BattleCardTile
+                            card={grid.enemyBoard[4].card}
+                            cachedArtMap={cachedArtMap}
+                            variant="hero"
+                            ownerSide="enemy"
+                            currentHealth={grid.enemyBoard[4].currentHealth}
+                            maxHealth={grid.enemyBoard[4].maxHealth}
+                            attackOverride={grid.enemyBoard[4].attack}
+                            isCommander={grid.enemyBoard[4].isCommander}
+                            cardScale={1}
+                            animDurationMs={heroSummonDurationMs}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="mt-3 font-display text-lg sm:text-xl font-bold tracking-[0.18em] text-amber-200 drop-shadow-[0_0_18px_rgba(251,191,36,0.85)]">
                     {grid.enemyBoard[4]?.card?.name ?? 'Enemy Hero'}
@@ -2194,33 +2253,45 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     transition: `opacity ${Math.max(300, settings.introFadeInMs ?? 1000)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
                   }}
                 >
-                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 overflow-hidden border-4 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]" style={{ borderRadius: introPhase === 'portraits' || introPhase === 'fadein' ? '9999px' : '14px', transition: `border-radius ${Math.max(300, settings.heroCardTransformMs ?? 700)}ms ease-in` }}>
-                    {(introPhase === 'transform' || introPhase === 'summon') && grid.playerBoard[4] ? (
-                      <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.32)' }}>
-                        <BattleCardTile
-                          card={grid.playerBoard[4].card}
-                          cachedArtMap={cachedArtMap}
-                          variant="hero"
-                          ownerSide="player"
-                          currentHealth={grid.playerBoard[4].currentHealth}
-                          maxHealth={grid.playerBoard[4].maxHealth}
-                          attackOverride={grid.playerBoard[4].attack}
-                          isCommander={grid.playerBoard[4].isCommander}
-                          cardScale={1}
-                          animDurationMs={heroSummonDurationMs}
+                  {/* Hero card wrapped in rising smoke — no portrait circle */}
+                  <div className="relative w-[150px] h-[208px] sm:w-[180px] sm:h-[248px]">
+                    <div aria-hidden="true" className="pointer-events-none absolute -inset-10">
+                      {[0, 1, 2, 3, 4].map((i) => (
+                        <span
+                          key={i}
+                          className="absolute animate-intro-smoke rounded-full blur-2xl"
+                          style={{
+                            left: `${6 + i * 19}%`,
+                            bottom: `${4 + (i % 3) * 18}%`,
+                            width: '80%',
+                            height: '80%',
+                            background:
+                              i % 2 === 0
+                                ? 'radial-gradient(circle, rgba(148,163,184,0.5) 0%, rgba(148,163,184,0) 70%)'
+                                : 'radial-gradient(circle, rgba(251,191,36,0.42) 0%, rgba(251,191,36,0) 70%)',
+                            animationDelay: `${i * 0.18}s`,
+                          }}
                         />
-                      </div>
-                    ) : (
-                      grid.playerBoard[4]?.card && (
-                        <FantasyArt
-                          artKey={grid.playerBoard[4].card.artKey}
-                          customArtUrl={grid.playerBoard[4].card.customArtUrl}
-                          cachedArtMap={cachedArtMap}
-                          alt={grid.playerBoard[4].card.name}
-                          className="w-full h-full object-cover"
-                        />
-                      )
-                    )}
+                      ))}
+                    </div>
+                    <div className="relative w-full h-full overflow-hidden rounded-[14px] border-2 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
+                      {grid.playerBoard[4] ? (
+                        <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.3)' }}>
+                          <BattleCardTile
+                            card={grid.playerBoard[4].card}
+                            cachedArtMap={cachedArtMap}
+                            variant="hero"
+                            ownerSide="player"
+                            currentHealth={grid.playerBoard[4].currentHealth}
+                            maxHealth={grid.playerBoard[4].maxHealth}
+                            attackOverride={grid.playerBoard[4].attack}
+                            isCommander={grid.playerBoard[4].isCommander}
+                            cardScale={1}
+                            animDurationMs={heroSummonDurationMs}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="mt-3 font-display text-lg sm:text-xl font-bold tracking-[0.18em] text-amber-200 drop-shadow-[0_0_18px_rgba(251,191,36,0.85)]">
                     {grid.playerBoard[4]?.card?.name ?? 'Your Hero'}

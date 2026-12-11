@@ -74,6 +74,20 @@ export interface PowerSocketDef {
   vfxType: SkillVfxType;
 }
 
+/**
+ * Summoning art picked in the Summoning Arts forge: the colours of the portal ring,
+ * the rising beams and the sparks. 'element' follows the card's own element.
+ */
+export type SummonArtId =
+  | 'element'
+  | 'soul-rift'
+  | 'azure-ascent'
+  | 'emerald-veil'
+  | 'crimson-forge'
+  | 'golden-halo'
+  | 'frost-gate'
+  | 'void-storm';
+
 export interface CardData {
   id: string;
   name: string;
@@ -98,6 +112,8 @@ export interface CardData {
   effectDurationByMode?: EffectDurationByMode;
   /** Default attack mode used in battle (wheel selection). */
   attackMode?: EffectModeId;
+  /** Summoning art this card rises with (ring, beams and sparks). */
+  summonArt?: SummonArtId;
 }
 
 export interface StatusState {
@@ -260,11 +276,15 @@ export interface GameSettings {
   startAlertSpeedMs: number;
   /** Size multiplier for the dark-fantasy start alert. Default 1.0. Range 0.6 to 1.6. */
   startAlertSize: number;
+  /** Play the battle-start intro (hero summon). false skips it and goes to the first draw. */
+  playBattleIntro: boolean;
+  /** Delay (ms) after a monster is summoned before its grow-and-settle pop starts. Default 150. */
+  summonEnlargeDelayMs: number;
   /** Fade-in duration (ms) of the whole battle view at battle start. Default 1000. */
   introFadeInMs: number;
-  /** How long (ms) the hero portrait circles stay on screen before summoning. Default 3000. */
+  /** How long (ms) the smoking hero cards stay on screen before summoning. Default 3000. */
   heroPortraitShowMs: number;
-  /** Duration (ms) of the hero portrait-to-full-card transformation. Default 700. */
+  /** Duration (ms) of the hero card grow before it travels to the field. Default 700. */
   heroCardTransformMs: number;
   /** Duration (ms) of the transition that summons both heroes from the portrait cards into the field. Default 1200. */
   heroSummonTransitionMs: number;

@@ -33,6 +33,7 @@ import type {
   EffectModeId,
   EffectTriggerRecipe,
   RarityTier,
+  SummonArtId,
   VisualArtId,
 } from '../types/game';
 import { GameCard } from './GameCard';
@@ -48,6 +49,7 @@ import {
   visualArtOptionsFor,
   type VisualArtOption,
 } from '../game/effectVisuals';
+import { SUMMON_ART_OPTIONS, summonArtColors } from '../game/summonVisuals';
 
 interface CardsLibraryViewProps {
   cards: CardData[];
@@ -64,7 +66,12 @@ interface CardsLibraryViewProps {
 
 type MainCategory = 'general' | 'art-forge' | 'core-principles';
 type GeneralSubTab = 'tutorial' | 'all';
-type ArtForgeSubTab = 'arena-art' | 'effect-triggers' | 'attack-modes' | 'target-impacts';
+type ArtForgeSubTab =
+  | 'arena-art'
+  | 'effect-triggers'
+  | 'attack-modes'
+  | 'target-impacts'
+  | 'summon-arts';
 type CoreSubTab = 'trigger-abilities' | 'summoned-tokens' | 'combat-rules';
 
 const RARITY_OPTIONS: ('ALL' | RarityTier)[] = [
@@ -181,7 +188,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   onDeleteCustomCard,
   onUpdateCard,
 }) => {
-  const [mainCategory, setMainCategory] = useState<MainCategory>('general');
+  const [mainCategory, setMainCategory] = useState<MainCategory>('art-forge');
   const [generalSubTab, setGeneralSubTab] = useState<GeneralSubTab>('tutorial');
   const [artForgeSubTab, setArtForgeSubTab] = useState<ArtForgeSubTab>('arena-art');
   const [coreSubTab, setCoreSubTab] = useState<CoreSubTab>('trigger-abilities');
@@ -700,6 +707,80 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     }
   };
 
+  // ================= SUMMONING ARTS → 1. SELECT CARD =================
+  const [summonSearch, setSummonSearch] = useState('');
+  const [selectedSummonCardId, setSelectedSummonCardId] = useState<string | null>(
+    () => cards[0]?.id ?? null
+  );
+  const [summonArtId, setSummonArtId] = useState<SummonArtId>('element');
+  const [summonNotice, setSummonNotice] = useState<string | null>(null);
+
+  const filteredSummonCards = useMemo(() => {
+    const q = summonSearch.trim().toLowerCase();
+    return cards.filter((c) => {
+      if (!q) return true;
+      return `${c.name} ${c.effectText} ${c.element} ${c.rarity}`.toLowerCase().includes(q);
+    });
+  }, [cards, summonSearch]);
+
+  const selectedSummonCard = useMemo(
+    () => cards.find((c) => c.id === selectedSummonCardId) ?? null,
+    [cards, selectedSummonCardId]
+  );
+
+  const activeSummonArt = useMemo(
+    () => SUMMON_ART_OPTIONS.find((o) => o.id === summonArtId) ?? SUMMON_ART_OPTIONS[0],
+    [summonArtId]
+  );
+
+  /** Ring colours previewed in panel 3 — ELEMENTAL follows the selected card. */
+  const summonPreviewColors = summonArtColors(
+    activeSummonArt.id,
+    selectedSummonCard?.element ?? 'DARK'
+  );
+
+  const summonSavedOnCard = Boolean(
+    selectedSummonCard && (selectedSummonCard.summonArt ?? 'element') === summonArtId
+  );
+
+  // Picking a card in step 1 loads the summon art it already wears.
+  useEffect(() => {
+    const card = cards.find((c) => c.id === selectedSummonCardId);
+    setSummonArtId(card?.summonArt ?? 'element');
+    setSummonNotice(null);
+    // Keyed on the card only — choosing an art must not reload the card.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSummonCardId]);
+
+  useEffect(() => {
+    setSummonNotice(null);
+  }, [summonArtId]);
+
+  /** Writes the chosen summoning art onto the card picked in step 1. */
+  const handleApplySummonArt = () => {
+    soundEngine.playClick();
+    if (!selectedSummonCard) {
+      setSummonNotice('Pick a card in step 1 first.');
+      return;
+    }
+    onUpdateCard?.({ ...selectedSummonCard, summonArt: summonArtId });
+    setSummonNotice(
+      `Applied ${activeSummonArt.label} summon art to ${selectedSummonCard.name}.`
+    );
+  };
+
+  /** Back to the card's own element colours. */
+  const handleResetSummonArt = () => {
+    soundEngine.playClick();
+    if (!selectedSummonCard) {
+      setSummonNotice('Pick a card in step 1 first.');
+      return;
+    }
+    onUpdateCard?.({ ...selectedSummonCard, summonArt: undefined });
+    setSummonArtId('element');
+    setSummonNotice(`${selectedSummonCard.name} now uses its own element colours.`);
+  };
+
   const handleFileUpload = (key: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -751,22 +832,6 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             type="button"
             onClick={() => {
               soundEngine.playClick();
-              setMainCategory('general');
-            }}
-            className={`px-4 py-2 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all border ${
-              mainCategory === 'general'
-                ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-amber-400 text-amber-200 shadow-[0_0_15px_rgba(251,191,36,0.4)]'
-                : 'bg-[#181310] border-[#5a442e] text-[#a99a82] hover:border-[#8f6e43] hover:text-[#d6c4a8]'
-            }`}
-          >
-            <BookOpen className="w-4 h-4 text-amber-300" />
-            GENERAL ARCHIVES
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playClick();
               setMainCategory('art-forge');
             }}
             className={`px-4 py-2 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all border ${
@@ -794,6 +859,22 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             <Cog className="w-4 h-4 text-amber-300" />
             CORE PRINCIPLES
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClick();
+              setMainCategory('general');
+            }}
+            className={`px-4 py-2 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all border ${
+              mainCategory === 'general'
+                ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-amber-400 text-amber-200 shadow-[0_0_15px_rgba(251,191,36,0.4)]'
+                : 'bg-[#181310] border-[#5a442e] text-[#a99a82] hover:border-[#8f6e43] hover:text-[#d6c4a8]'
+            }`}
+          >
+            <BookOpen className="w-4 h-4 text-amber-300" />
+            GENERAL ARCHIVES
+          </button>
+
         </div>
       </div>
 
@@ -895,6 +976,21 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             >
               <Crosshair className="w-3.5 h-3.5" />
               TARGET IMPACTS
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setArtForgeSubTab('summon-arts');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                artForgeSubTab === 'summon-arts'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              SUMMONING ARTS
             </button>
           </>
         )}
@@ -1911,6 +2007,259 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                     </p>
                   )}
                 </div>
+              </section>
+            </div>
+          </div>
+        )}
+
+        {mainCategory === 'art-forge' && artForgeSubTab === 'summon-arts' && (
+          <div className="space-y-6">
+            <div className="fantasy-panel rounded-xl p-5 sm:p-6">
+              <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
+                SUMMONING ARTS - PORTAL, BEAM &amp; SPARK FORGE
+              </h2>
+              <p className="text-sm text-[#c8b99f]">
+                Every summoning art of the game, collected in one gallery. Pick a card, pick the
+                art it rises with, then apply. The art sets the ring, the beams and the sparks of
+                the summon that plays in battle. It does not change the card's effect aura.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+              {/* ============ 1. SELECT CARD ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  1. SELECT CARD
+                </h3>
+
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#8a7d6a] pointer-events-none" />
+                  <input
+                    id="summon-art-card-search"
+                    type="text"
+                    value={summonSearch}
+                    onChange={(e) => setSummonSearch(e.target.value)}
+                    placeholder="Search Name, Effect, Stats..."
+                    aria-label="Search cards for summon art"
+                    className={`${FILTER_INPUT_CLASS} w-full pl-8`}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-display font-bold tracking-wider text-[#f3cf88] tabular-nums">
+                    {filteredSummonCards.length} / {cards.length} CARDS SHOWN
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setSummonSearch('');
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-[#8a7d6a] hover:text-rose-300 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    CLEAR
+                  </button>
+                </div>
+
+                <div className="max-h-[460px] overflow-y-auto overflow-x-auto pr-1 pb-1">
+                  {filteredSummonCards.length === 0 ? (
+                    <div className="fantasy-inset rounded-lg py-8 px-3 text-center text-[11px] text-[#b8aa93]">
+                      No cards match that search.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] justify-items-center gap-x-1.5 gap-y-3 pt-2">
+                      {filteredSummonCards.map((card) => {
+                        const isSelected = selectedSummonCardId === card.id;
+                        return (
+                          <div key={card.id} className="relative flex justify-center">
+                            <BattleCardTile
+                              card={card}
+                              cachedArtMap={cachedArtMap}
+                              variant="hand"
+                              cardScale={0.64}
+                              namePlateWrap
+                              isSelected={isSelected}
+                              ariaLabel={`Select ${card.name} for its summon art`}
+                              onClick={() => {
+                                soundEngine.playClick();
+                                setSelectedSummonCardId(card.id);
+                              }}
+                            />
+                            {isSelected && (
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute -top-1.5 -right-1 z-20 w-5 h-5 rounded-full bg-amber-400 border border-amber-200 text-[#241a0c] flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+                              >
+                                <Check className="w-3 h-3" strokeWidth={4} />
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a]">
+                  {selectedSummonCard ? (
+                    <>
+                      Selected:{' '}
+                      <strong className="text-amber-200">{selectedSummonCard.name}</strong>{' '}
+                      ({selectedSummonCard.element})
+                    </>
+                  ) : (
+                    <span className="text-[#8a7d6a]">No card selected yet — click one above.</span>
+                  )}
+                </div>
+              </section>
+
+              {/* ============ 2. CHOOSE SUMMON ART ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  2. CHOOSE SUMMON ART
+                </h3>
+
+                <div className="flex flex-col gap-2">
+                  {SUMMON_ART_OPTIONS.map((art) => {
+                    const isSelected = summonArtId === art.id;
+                    const colors = summonArtColors(art.id, selectedSummonCard?.element ?? 'DARK');
+                    return (
+                      <button
+                        key={art.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setSummonArtId(art.id);
+                        }}
+                        className={`w-full px-3 py-2.5 rounded-lg border flex items-center gap-2.5 cursor-pointer transition-all text-left ${
+                          isSelected
+                            ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.35)]'
+                            : 'bg-[#181310] border-[#5a442e] hover:border-[#8f6e43] hover:bg-[#1d1712]'
+                        }`}
+                      >
+                        <span
+                          className="w-7 h-7 rounded-full shrink-0 border-2"
+                          style={{
+                            borderColor: colors.color,
+                            background: art.gradient,
+                            boxShadow: `0 0 10px ${colors.color}, inset 0 0 8px ${colors.secondary}`,
+                          }}
+                        />
+                        <span
+                          className={`flex-1 font-display text-[11px] sm:text-xs font-bold tracking-wider ${
+                            isSelected ? 'text-amber-100' : 'text-[#cfc2ab]'
+                          }`}
+                        >
+                          {art.label}
+                        </span>
+                        {isSelected && (
+                          <span
+                            aria-hidden="true"
+                            className="w-5 h-5 rounded-full bg-amber-400 border border-amber-200 text-[#241a0c] flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+                          >
+                            <Check className="w-3 h-3" strokeWidth={4} />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a] mt-auto">
+                  Selected: <strong className="text-amber-200">{activeSummonArt.label}</strong>
+                </div>
+              </section>
+
+              {/* ============ 3. SUMMON ART GALLERY ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  3. SUMMON ART GALLERY
+                </h3>
+
+                {selectedSummonCard ? (
+                  <>
+                    {/* The chosen card wearing the summon ring */}
+                    <div id="summon-art-preview" className="flex justify-center py-4 scroll-mt-24">
+                      <div className="relative inline-flex">
+                        <GameCard
+                          card={selectedSummonCard}
+                          cachedArtMap={cachedArtMap}
+                          socketLayout="none"
+                          compact
+                          enableTilt={false}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-6 rounded-full border-2 animate-pulse"
+                          style={{
+                            borderColor: summonPreviewColors.color,
+                            boxShadow: `0 0 26px ${summonPreviewColors.color}, inset 0 0 24px ${summonPreviewColors.secondary}`,
+                          }}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-6 rounded-full"
+                          style={{
+                            background: `radial-gradient(ellipse at center, ${summonPreviewColors.secondary}33 0%, ${summonPreviewColors.color}22 45%, transparent 72%)`,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="text-center font-display text-[11px] font-bold tracking-wider text-[#f3cf88]">
+                      {activeSummonArt.label}
+                    </div>
+
+                    <div className="mt-auto space-y-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={handleApplySummonArt}
+                        className="w-full btn-bronze-gold py-2.5 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer"
+                      >
+                        APPLY SUMMON ART TO CARD
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleResetSummonArt}
+                        className="w-full py-2 rounded-lg border border-[#5a442e] bg-[#181310] hover:border-amber-400/70 hover:bg-[#1d1712] font-display text-[11px] font-bold tracking-wider text-[#cfc2ab] cursor-pointer transition-colors"
+                      >
+                        RESET TO ELEMENTAL
+                      </button>
+
+                      <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a] space-y-1">
+                        {summonSavedOnCard ? (
+                          <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-400/40 px-1.5 py-0.5 text-[10px] font-display font-bold tracking-wider text-emerald-300">
+                            <Check className="w-2.5 h-2.5" strokeWidth={4} />
+                            SAVED ON THIS CARD
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-[#e0b458]">
+                            Not saved yet — press APPLY to store it on {selectedSummonCard.name}.
+                          </span>
+                        )}
+                        {summonNotice && (
+                          <p
+                            role="status"
+                            className={`text-[10.5px] leading-snug ${
+                              summonNotice.startsWith('Applied') ||
+                              summonNotice.includes('element colours')
+                                ? 'text-emerald-300'
+                                : 'text-rose-300'
+                            }`}
+                          >
+                            {summonNotice}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="fantasy-inset rounded-lg py-10 px-3 text-center text-[11px] text-[#b8aa93]">
+                    Pick a card in step 1 first.
+                  </div>
+                )}
               </section>
             </div>
           </div>

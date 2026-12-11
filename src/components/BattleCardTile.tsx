@@ -245,7 +245,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       : animState === 'lunge-down'
       ? 'animate-lunge-down'
       : animState === 'summon'
-      ? 'animate-card-slam'
+      ? 'animate-summon-puff animate-summon-enlarge'
       : '';
 
   // Only cards that can actually be played/moved right now may be grabbed & rotated.
@@ -520,7 +520,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           resetTilt();
           onHoverEnd?.();
         }}
-        className={`group/field relative animate-summon-puff select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
+        className={`group/field relative select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
           isDragOrigin ? 'opacity-45 scale-95' : ''
         } ${
           isSelected
@@ -617,7 +617,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 z-10 mix-blend-screen animate-pulse"
-                    style={{ background: wheelEffectAura.wash }}
+                    style={{ background: `${wheelEffectAura.art}, ${wheelEffectAura.wash}` }}
                   />
                   <div
                     aria-hidden="true"
@@ -865,7 +865,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 z-10 mix-blend-screen animate-pulse"
-                style={{ background: wheelEffectAura.wash }}
+                style={{ background: `${wheelEffectAura.art}, ${wheelEffectAura.wash}` }}
               />
               <div
                 aria-hidden="true"

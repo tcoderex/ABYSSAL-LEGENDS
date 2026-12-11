@@ -985,8 +985,35 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             onToggle={() => handleToggleSection('battle-start-intro')}
           >
             <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
-              Cinematic intro: the battlefield fades in, both heroes appear as portrait circles, transform into full cards, then travel into the field and summon. Lower values are faster.
+              Cinematic intro: the battlefield fades in, both heroes appear as cards inside rising smoke, then travel into the field and summon. Lower values are faster.
             </p>
+
+            {/* Play the intro, or skip it and go straight to the first draw */}
+            <div className="mb-3 pb-3 border-b border-[#3b2d1f] flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                  PLAY BATTLE INTRO
+                </span>
+                <p className="text-[10px] leading-relaxed text-[#a99a82]">
+                  ON shows the hero intro. OFF skips it and goes straight to the first card draw.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-pressed={settings.playBattleIntro}
+                onClick={() => {
+                  soundEngine.playToggle(false);
+                  onUpdateSettings({ ...settings, playBattleIntro: !settings.playBattleIntro });
+                }}
+                className={`shrink-0 px-3 py-1.5 rounded-lg border font-display text-[11px] font-bold tracking-wider cursor-pointer transition-colors ${
+                  settings.playBattleIntro
+                    ? 'border-amber-300 bg-gradient-to-b from-[#4a3620] to-[#241a10] text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.35)]'
+                    : 'border-[#5a442e] bg-[#181310] text-[#a99a82] hover:border-amber-400/70'
+                }`}
+              >
+                {settings.playBattleIntro ? 'ON' : 'OFF'}
+              </button>
+            </div>
             <FadeSlider
               label="FADE IN SPEED"
               value={settings.introFadeInMs}
@@ -1040,6 +1067,30 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 <span>FASTER</span>
                 <span>SLOWER</span>
               </div>
+            </div>
+          </OptionsSection>
+
+          {/* SUMMON GROW ANIMATION Section */}
+          <OptionsSection
+            title="SUMMON GROW ANIMATION"
+            icon={<Sparkles className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('summon-grow')}
+            onToggle={() => handleToggleSection('summon-grow')}
+          >
+            <p className="text-[10px] leading-relaxed text-[#a99a82] mb-3">
+              A summoned monster now lands at normal size, then grows and settles. Set how long it waits after the summon before that grow starts.
+            </p>
+            <FadeSlider
+              label="GROW START DELAY"
+              value={settings.summonEnlargeDelayMs}
+              min={0}
+              max={2000}
+              step={10}
+              onChange={(value) => onUpdateSettings({ ...settings, summonEnlargeDelayMs: value })}
+            />
+            <div className="flex justify-between text-[10px] text-[#a99a82]">
+              <span>SOONER</span>
+              <span>LATER</span>
             </div>
           </OptionsSection>
 
