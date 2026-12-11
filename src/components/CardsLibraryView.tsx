@@ -176,6 +176,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   onAssignArtKey,
   onBack,
   onDeleteCustomCard,
+  onUpdateCard,
 }) => {
   const [mainCategory, setMainCategory] = useState<MainCategory>('general');
   const [generalSubTab, setGeneralSubTab] = useState<GeneralSubTab>('tutorial');
@@ -256,6 +257,16 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   );
   const [effectModeId, setEffectModeId] = useState<EffectModeId | null>(null);
   const [visualArtId, setVisualArtId] = useState<VisualArtId | null>(null);
+
+  // ---- Step 4: trigger duration, timing, preview and apply ----
+  const [durationIndex, setDurationIndex] = useState(DEFAULT_DURATION_INDEX);
+  const [timing, setTiming] = useState<EffectTriggerTiming>('on-summon-turn-start');
+  const [applyNotice, setApplyNotice] = useState<string | null>(null);
+  const [previewToken, setPreviewToken] = useState(0);
+  const [previewing, setPreviewing] = useState(false);
+  const previewTimerRef = useRef<number | null>(null);
+
+  const durationMs = DURATION_STEPS[durationIndex] ?? DURATION_STEPS[DEFAULT_DURATION_INDEX];
   const [effectInspect, setEffectInspect] = useState<{ card: CardData; rect: DOMRect } | null>(
     null
   );
@@ -307,6 +318,62 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     () => VISUAL_ART_OPTIONS.find((o) => o.id === visualArtId) ?? null,
     [visualArtId]
   );
+
+  /** The aura shows while a visual is chosen, and again while a preview is playing. */
+  const showVisualAura = Boolean(activeVisualArt) || previewing;
+
+  const durationLabel = `${(durationMs / 1000).toFixed(1)}s`;
+
+  // Any change to the recipe invalidates the confirmation message from APPLY.
+  useEffect(() => {
+    setApplyNotice(null);
+  }, [selectedEffectCardId, effectModeId, visualArtId, durationIndex, timing]);
+
+  // Stop the preview timer if the forge unmounts mid-play.
+  useEffect(
+    () => () => {
+      if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current);
+    },
+    []
+  );
+
+  const handlePlayPreview = () => {
+    soundEngine.playClick();
+    setPreviewToken((t) => t + 1);
+    setPreviewing(true);
+    if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = window.setTimeout(() => setPreviewing(false), durationMs);
+    document
+      .getElementById('effect-visual-preview')
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+
+  const handleApplyEffect = () => {
+    soundEngine.playClick();
+    if (!selectedEffectCard) {
+      setApplyNotice('Pick a card in step 1 first.');
+      return;
+    }
+    if (!activeEffectMode) {
+      setApplyNotice('Choose an effect in step 2 first.');
+      return;
+    }
+    if (!activeVisualArt) {
+      setApplyNotice('Choose a visual artwork in step 3 first.');
+      return;
+    }
+    const recipe: EffectTriggerRecipe = {
+      mode: activeEffectMode.id,
+      visualArt: activeVisualArt.id,
+      durationMs,
+      timing,
+    };
+    onUpdateCard?.({ ...selectedEffectCard, effectTrigger: recipe });
+    setApplyNotice(
+      `Applied ${activeEffectMode.label} · ${activeVisualArt.label} · ${durationLabel} · ` +
+        `${TIMING_OPTIONS.find((o) => o.value === timing)?.label ?? timing} to ${selectedEffectCard.name}.`
+    );
+  };
 
   const clearEffectFilters = () => {
     soundEngine.playClick();
