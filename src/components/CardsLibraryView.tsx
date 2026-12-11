@@ -383,13 +383,12 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   // Load saved attack mode when card selection changes.
   useEffect(() => {
     const card = cards.find((c) => c.id === selectedAttackCardId);
-    setAttackModeId(card?.attackMode ?? null);
+    const mode = card?.attackMode ?? null;
+    setAttackModeId(mode);
     const seeded = sanitizeArtByMode(card?.effectArtByMode);
-    if (card?.attackMode && seeded[card.attackMode]) {
-      // Use the saved artwork for this attack mode if it exists.
-    }
+    const savedArt: VisualArtId = mode && seeded[mode] ? seeded[mode] : 'none';
     setAttackArtByMode(seeded);
-    setAttackArtId(card?.attackMode && seeded[card.attackMode] ? seeded[card.attackMode] : 'none');
+    setAttackArtId(savedArt);
     setAttackPreviewing(false);
     if (attackPreviewTimerRef.current !== null) window.clearTimeout(attackPreviewTimerRef.current);
   }, [selectedAttackCardId]);
@@ -1919,27 +1918,503 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
         {mainCategory === 'art-forge' && artForgeSubTab === 'attack-modes' && (
           <div className="space-y-6">
-            <div className="fantasy-panel rounded-xl p-6">
+            {/* Workflow banner */}
+            <div className="fantasy-panel rounded-xl p-5 sm:p-6">
               <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
-                BATTLEFIELD ATTACK MODES
+                BATTLEFIELD ATTACK MODES - DEFAULT MODE FORGE
               </h2>
-              <p className="text-sm text-[#c8b99f] mb-6">
-                Hovering over a card on the field and scrolling the mouse wheel opens the curved 5-hexagon effect wheel, letting you select between Strike, Heal, Shield, Lightning, and Curse modes.
+              <p className="text-sm text-[#c8b99f]">
+                Select a card, assign its default attack mode, customize the visual art, and apply.
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                {[
-                  { title: 'Strike Mode', desc: 'Direct weapon strike inflicting base attack damage plus elemental scaling.' },
-                  { title: 'Healing Mode', desc: 'Restores health to damaged allies on the board with glowing vitality.' },
-                  { title: 'Shield Mode', desc: 'Erects an arcane barrier absorbing incoming strike damage.' },
-                  { title: 'Chain Lightning', desc: 'Arcs high-voltage energy through enemy defenses.' },
-                  { title: 'Curse Mode', desc: 'Afflicts foes with shadow hexes and soul drain.' },
-                ].map((modeItem, idx) => (
-                  <div key={idx} className="fantasy-inset rounded-lg p-4 text-center space-y-2">
-                    <div className="font-display text-sm font-bold text-amber-300">{modeItem.title}</div>
-                    <p className="text-xs text-[#b8aa93] leading-snug">{modeItem.desc}</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-start">
+              {/* ============ 1. SELECT CARD ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  1. SELECT CARD
+                </h3>
+
+                {/* Search — cloned from the Battle Deck Builder vault */}
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#8a7d6a] pointer-events-none" />
+                  <input
+                    id="attack-mode-card-search"
+                    type="text"
+                    value={attackSearch}
+                    onChange={(e) => setAttackSearch(e.target.value)}
+                    placeholder="Search Name, Effect, Stats..."
+                    aria-label="Search cards for attack mode"
+                    className={`${FILTER_INPUT_CLASS} w-full pl-8`}
+                  />
+                </div>
+
+                {/* Element / type chips */}
+                <div>
+                  <span className={FILTER_LABEL_CLASS}>ELEMENT / TYPE:</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setAttackElement('ALL');
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider border cursor-pointer transition-colors ${
+                        attackElement === 'ALL'
+                          ? 'bg-amber-400/90 text-[#241a0c] border-amber-200'
+                          : 'bg-[#1d1813] text-[#cfc1a8] border-[#5b472f] hover:border-amber-400/70'
+                      }`}
+                    >
+                      All
+                    </button>
+                    {attackElements.map((el) => (
+                      <button
+                        key={el}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setAttackElement(el);
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider border cursor-pointer transition-colors inline-flex items-center gap-1 ${
+                          attackElement === el
+                            ? 'bg-amber-400/90 text-[#241a0c] border-amber-200'
+                            : 'bg-[#1d1813] text-[#cfc1a8] border-[#5b472f] hover:border-amber-400/70'
+                        }`}
+                      >
+                        <ElementEmblem element={el} className="w-3.5 h-3.5" />
+                        {elementChipLabel(el)}
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </div>
+
+                {/* Rarity + power/attack ranges */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="col-span-2">
+                    <label
+                      className={FILTER_LABEL_CLASS}
+                      htmlFor="attack-mode-rarity"
+                    >
+                      RARITY:
+                    </label>
+                    <select
+                      id="attack-mode-rarity"
+                      value={attackRarity}
+                      onChange={(e) =>
+                        setAttackRarity(e.target.value as 'ALL' | RarityTier)
+                      }
+                      className={`${FILTER_INPUT_CLASS} w-full cursor-pointer`}
+                    >
+                      {RARITY_OPTIONS.map((r) => (
+                        <option key={r} value={r} className="bg-[#181412]">
+                          {r === 'ALL' ? 'All Rarities' : r.charAt(0) + r.slice(1).toLowerCase()}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <span className={FILTER_LABEL_CLASS}>POWER:</span>
+                    <div className="flex items-center gap-1 text-[10px] text-[#8a7d6a]">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={attackPowerMin}
+                        onChange={(e) => setAttackPowerMin(e.target.value)}
+                        aria-label="Minimum power"
+                        className={`${FILTER_INPUT_CLASS} w-12`}
+                      />
+                      <span>-</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={attackPowerMax}
+                        onChange={(e) => setAttackPowerMax(e.target.value)}
+                        aria-label="Maximum power"
+                        className={`${FILTER_INPUT_CLASS} w-12`}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className={FILTER_LABEL_CLASS}>ATTACK:</span>
+                    <div className="flex items-center gap-1 text-[10px] text-[#8a7d6a]">
+                      <input
+                        type="number"
+                        min={0}
+                        max={1000}
+                        step={10}
+                        value={attackAttackMin}
+                        onChange={(e) => setAttackAttackMin(e.target.value)}
+                        aria-label="Minimum attack"
+                        className={`${FILTER_INPUT_CLASS} w-14`}
+                      />
+                      <span>-</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={1000}
+                        step={10}
+                        value={attackAttackMax}
+                        onChange={(e) => setAttackAttackMax(e.target.value)}
+                        aria-label="Maximum attack"
+                        className={`${FILTER_INPUT_CLASS} w-14`}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Result count + reset */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-display font-bold tracking-wider text-[#f3cf88] tabular-nums">
+                    {filteredAttackCards.length} / {cards.length} CARDS SHOWN
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearAttackFilters}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-[#8a7d6a] hover:text-rose-300 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    CLEAR
+                  </button>
+                </div>
+
+                {/* Scrollable card grid */}
+                <div className="max-h-[460px] overflow-y-auto overflow-x-auto pr-1 pb-1">
+                  {filteredAttackCards.length === 0 ? (
+                    <div className="fantasy-inset rounded-lg py-8 px-3 text-center text-[11px] text-[#b8aa93]">
+                      No cards match those filters.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] justify-items-center gap-x-1.5 gap-y-3 pt-2">
+                      {filteredAttackCards.map((card) => {
+                        const isSelected = selectedAttackCardId === card.id;
+                        return (
+                          <div key={card.id} className="relative flex justify-center">
+                            <BattleCardTile
+                              card={card}
+                              cachedArtMap={cachedArtMap}
+                              variant="hand"
+                              cardScale={0.64}
+                              namePlateWrap
+                              isSelected={isSelected}
+                              ariaLabel={`Select ${card.name} for an attack mode (${card.power} power, ${card.attack} attack, ${card.health} health)`}
+                              onClick={() => {
+                                soundEngine.playClick();
+                                setSelectedAttackCardId(card.id);
+                              }}
+                            />
+                            {isSelected && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 border-2 border-[#241a0c] flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+                              >
+                                <Check className="w-3 h-3" strokeWidth={4} />
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Selection readout */}
+                <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a]">
+                  {selectedAttackCard ? (
+                    <>
+                      Selected:{' '}
+                      <strong className="text-amber-200">{selectedAttackCard.name}</strong>{' '}
+                      ({selectedAttackCard.rarity})
+                    </>
+                  ) : (
+                    <span className="text-[#8a7d6a]">
+                      No card selected yet — click one above.
+                    </span>
+                  )}
+                </div>
+              </section>
+
+              {/* ============ 2. CHOOSE ATTACK MODE ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  2. CHOOSE ATTACK MODE
+                </h3>
+
+                <div className="flex flex-col gap-2">
+                  {EFFECT_MODES.map((mode) => {
+                    const Icon = mode.icon;
+                    const isSelected = attackModeId === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setAttackModeId(mode.id);
+                          // Each mode keeps its own artwork — switching restores it.
+                          setAttackArtId(attackArtByMode[mode.id] ?? 'none');
+                        }}
+                        className={`w-full px-3 py-2.5 rounded-lg border flex items-center gap-2.5 cursor-pointer transition-all text-left ${
+                          isSelected
+                            ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.35)]'
+                            : 'bg-[#181310] border-[#5a442e] hover:border-[#8f6e43] hover:bg-[#1d1712]'
+                        }`}
+                      >
+                        <span
+                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 border ${
+                            isSelected
+                              ? 'bg-black/45 border-amber-400/50'
+                              : 'bg-black/35 border-[#4a3a26]'
+                          }`}
+                        >
+                          <Icon className={`w-4 h-4 ${mode.iconClass}`} />
+                        </span>
+                        <span
+                          className={`flex-1 font-display text-[11px] sm:text-xs font-bold tracking-wider ${
+                            isSelected ? 'text-amber-100' : 'text-[#cfc2ab]'
+                          }`}
+                        >
+                          {mode.label}
+                        </span>
+                        {isSelected && (
+                          <span
+                            aria-hidden="true"
+                            className="w-5 h-5 rounded-full bg-amber-400 border border-amber-200 text-[#241a0c] flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+                          >
+                            <Check className="w-3 h-3" strokeWidth={4} />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a] mt-auto">
+                  {activeAttackMode ? (
+                    <>
+                      Selected:{' '}
+                      <strong className="text-amber-200">{activeAttackMode.label}</strong>
+                    </>
+                  ) : (
+                    <span className="text-[#8a7d6a]">
+                      No attack mode chosen yet — pick a mode.
+                    </span>
+                  )}
+                </div>
+              </section>
+
+              {/* ============ 3. CHOOSE VISUAL ARTWORK ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  3. CHOOSE VISUAL ARTWORK
+                </h3>
+
+                {selectedAttackCard ? (
+                  <>
+                    {/* The single card chosen in step 1, wearing the active visual */}
+                    <div id="attack-visual-preview" className="flex justify-center py-2.5 scroll-mt-24">
+                      <div className="relative inline-flex">
+                        <GameCard
+                          card={selectedAttackCard}
+                          cachedArtMap={cachedArtMap}
+                          socketLayout="none"
+                          compact
+                          enableTilt={false}
+                        />
+                        {(showAttackAura || attackPreviewing) && activeAttackAura && (
+                          <React.Fragment key={attackPreviewToken}>
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -inset-2.5 rounded-[28px] border-2 animate-pulse"
+                              style={{
+                                borderColor: activeAttackAura.ring,
+                                boxShadow: activeAttackAura.glow,
+                              }}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-[20px] mix-blend-screen animate-pulse"
+                              style={{ background: activeAttackAura.wash }}
+                            />
+                          </React.Fragment>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Name of the visual currently painted on the card */}
+                    <div className="text-center font-display text-[11px] font-bold tracking-wider text-[#f3cf88]">
+                      {!activeAttackMode
+                        ? 'PICK AN ATTACK MODE IN STEP 2'
+                        : `${activeAttackArt?.label ?? 'NO VISUAL ARTWORK'}${attackPreviewing ? ' · PREVIEW' : ''}`}
+                    </div>
+
+                    {/* Artwork swatches — the set belongs to the attack mode chosen in step 2 */}
+                    {activeAttackMode ? (
+                    <div className="flex flex-wrap justify-center gap-3 pt-1">
+                      {attackArtOptions.map((option) => {
+                        const isActive = attackArtId === option.id;
+                        return (
+                          <div
+                            key={option.id}
+                            className="flex flex-col items-center gap-1.5"
+                          >
+                            <button
+                              type="button"
+                              aria-pressed={isActive}
+                              aria-label={`Toggle ${option.label} visual artwork`}
+                              onClick={() => {
+                                soundEngine.playClick();
+                                // Picking an active swatch clears it back to NO VISUAL ARTWORK.
+                                const next =
+                                  isActive && option.id !== 'none' ? 'none' : option.id;
+                                setAttackArtId(next);
+                                // Remember it for this attack mode so a mode switch can bring it back.
+                                if (attackModeId) {
+                                  setAttackArtByMode((prev) => ({ ...prev, [attackModeId]: next }));
+                                }
+                              }}
+                              className={`relative w-[78px] h-[64px] rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
+                                isActive
+                                  ? 'border-amber-300 shadow-[0_0_16px_rgba(253,224,71,0.65)]'
+                                  : 'border-[#5b472f] hover:border-amber-400/70'
+                              }`}
+                            >
+                              <span
+                                className="absolute inset-0"
+                                style={{ background: option.gradient }}
+                              />
+                              <span className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-white/10" />
+                              {option.id === 'none' && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute inset-0 flex items-center justify-center"
+                                >
+                                  <span className="block w-[64%] h-[2px] rotate-[-32deg] bg-[#7c613d]" />
+                                </span>
+                              )}
+                              {isActive && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute top-1 right-1 w-4 h-4 rounded-full bg-amber-400 border border-amber-200 text-[#241a0c] flex items-center justify-center shadow-[0_2px_6px_rgba(0,0,0,0.7)]"
+                                >
+                                  <Check className="w-2.5 h-2.5" strokeWidth={4} />
+                                </span>
+                              )}
+                            </button>
+                            <span
+                              className={`text-[9px] font-display font-bold tracking-wider text-center leading-tight ${
+                                isActive ? 'text-amber-200' : 'text-[#b5a58d]'
+                              }`}
+                            >
+                              {option.label}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    ) : (
+                      <div className="fantasy-inset rounded-lg py-6 px-3 text-center text-[11px] text-[#b8aa93]">
+                        Choose an attack mode in step 2 — each mode owns its own artwork.
+                      </div>
+                    )}
+
+                    <p className="text-[10px] text-[#8a7d6a] text-center leading-snug">
+                      {showAttackAura
+                        ? 'Painted on this card — pick NO VISUAL ARTWORK to clear it.'
+                        : 'Pick a swatch to paint it onto this card.'}
+                    </p>
+                  </>
+                ) : (
+                  <div className="fantasy-inset rounded-lg py-10 px-3 text-center text-[11px] text-[#b8aa93]">
+                    Pick a card in step 1 first.
+                  </div>
+                )}
+              </section>
+
+              {/* ============ 4. APPLY ATTACK MODE ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3 min-h-[320px]">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  4. APPLY ATTACK MODE
+                </h3>
+
+                {/* Preview the aura on the panel 3 card for 2 seconds */}
+                <button
+                  type="button"
+                  onClick={handleAttackPlayPreview}
+                  className="w-full py-2 rounded-lg border border-[#5a442e] bg-[#181310] hover:border-amber-400/70 hover:bg-[#1d1712] font-display text-[11px] font-bold tracking-wider text-[#cfc2ab] cursor-pointer transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  {attackPreviewing ? (
+                    <Square className="w-3.5 h-3.5 text-rose-300 fill-current" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
+                  )}
+                  {attackPreviewing ? 'STOP PREVIEW' : 'PLAY VISUAL PREVIEW'}
+                </button>
+
+                {/* Commit the attack mode onto the card chosen in step 1 */}
+                <button
+                  type="button"
+                  onClick={handleAttackApply}
+                  className="w-full btn-bronze-gold py-2.5 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer mt-auto"
+                >
+                  APPLY ATTACK MODE TO CARD
+                </button>
+
+                {/* Recipe summary + apply confirmation / validation */}
+                <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a] space-y-1">
+                  <div>
+                    {selectedAttackCard && activeAttackMode && activeAttackArt ? (
+                      <>
+                        <strong className="text-amber-200">{activeAttackMode.label}</strong>
+                        {' · '}
+                        {activeAttackArt.label}
+                      </>
+                    ) : (
+                      <span className="text-[#8a7d6a]">
+                        Finish steps 1–3 to build the recipe.
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Each card keeps its own saved setup — this confirms the write landed */}
+                  {selectedAttackCard && activeAttackMode && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {selectedAttackCard.attackMode === activeAttackMode.id ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-400/40 px-1.5 py-0.5 text-[10px] font-display font-bold tracking-wider text-emerald-300">
+                            <Check className="w-2.5 h-2.5" strokeWidth={4} />
+                            SAVED ON THIS CARD
+                          </span>
+                          <span className="text-[10px] text-[#8a7d6a]">
+                            {selectedAttackCard.name} uses this attack mode by default.
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[10px] text-[#e0b458]">
+                          Not saved yet — press APPLY to store it on {selectedAttackCard.name}.
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {attackApplyNotice && (
+                    <p
+                      role="status"
+                      className={`text-[10.5px] leading-snug ${
+                        attackApplyNotice.startsWith('Applied')
+                          ? 'text-emerald-300'
+                          : 'text-rose-300'
+                      }`}
+                    >
+                      {attackApplyNotice}
+                    </p>
+                  )}
+                </div>
+              </section>
             </div>
           </div>
         )}
