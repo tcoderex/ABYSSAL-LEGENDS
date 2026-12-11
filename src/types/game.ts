@@ -94,6 +94,10 @@ export interface CardData {
   effectTrigger?: EffectTriggerRecipe;
   /** Artwork saved per effect mode, so switching modes in step 2 recalls it. */
   effectArtByMode?: EffectArtByMode;
+  /** Trigger duration saved per effect mode, so each effect keeps its own. */
+  effectDurationByMode?: EffectDurationByMode;
+  /** Default attack mode used in battle (wheel selection). */
+  attackMode?: EffectModeId;
 }
 
 export interface StatusState {
@@ -152,6 +156,12 @@ export type VisualArtId =
  * looks the mode up here instead of clearing the artwork.
  */
 export type EffectArtByMode = Partial<Record<EffectModeId, VisualArtId>>;
+
+/**
+ * Trigger duration a card has saved for each effect mode, in milliseconds.
+ * `null` means infinite. Every effect keeps its own duration.
+ */
+export type EffectDurationByMode = Partial<Record<EffectModeId, number | null>>;
 
 /**
  * The recipe assembled by Effect Triggers steps 1-4 and stored per card, so battle

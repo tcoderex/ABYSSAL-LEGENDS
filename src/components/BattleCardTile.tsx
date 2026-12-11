@@ -3,7 +3,8 @@ import { Heart, Sword } from 'lucide-react';
 import type { CardData, ElementType, RarityTier } from '../types/game';
 import { FantasyArt } from './FantasyArt';
 import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
-import { CardScrollWheel } from './CardScrollWheel';
+import { CardScrollWheel, SCROLL_WHEEL_SLOTS } from './CardScrollWheel';
+import { effectAuraForMode } from '../game/effectVisuals';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -302,6 +303,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const enlargeActive = enlargeOnHover && variant === 'hand' && hovered;
   // Any card on the field lifts slightly and zooms a little in place on hover or while scroll wheel is open.
   const fieldHoverZoom = (hovered || scrollWheelOpen) && isOnField && !dragOverSelf && !isDragOrigin;
+  // The field scroll wheel picks an effect mode. A card that saved artwork for that
+  // mode in the card library wears its aura while the wheel is open.
+  const wheelModeId = scrollWheelOpen
+    ? SCROLL_WHEEL_SLOTS[
+        ((scrollWheelIndex % SCROLL_WHEEL_SLOTS.length) + SCROLL_WHEEL_SLOTS.length) %
+          SCROLL_WHEEL_SLOTS.length
+      ].id
+    : null;
+  const wheelEffectAura = effectAuraForMode(card, wheelModeId);
   // Gentle field hover zoom (~15%) — just enough to pop the card off the board.
   const effectiveScale = fieldHoverZoom
     ? 1.15
@@ -531,6 +541,22 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                     'linear-gradient(to bottom, rgba(10,8,12,0.42) 0%, transparent 30%, transparent 64%, rgba(10,8,12,0.88) 100%)',
                 }}
               />
+
+              {/* Scroll-wheel effect aura: only while the wheel is open on this card */}
+              {wheelEffectAura && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-10 mix-blend-screen animate-pulse"
+                    style={{ background: wheelEffectAura.wash }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-20 border-2 rounded-[2px] animate-pulse"
+                    style={{ borderColor: wheelEffectAura.ring, boxShadow: wheelEffectAura.glow }}
+                  />
+                </>
+              )}
 
               {hasFoil && (
                 <div
@@ -772,6 +798,21 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                 'linear-gradient(to bottom, rgba(10,11,15,0.92) 0%, rgba(10,11,15,0.68) 21%, rgba(14,11,14,0.06) 38%, rgba(14,11,14,0.08) 76%, rgba(12,10,12,0.85) 100%)',
             }}
           />
+
+          {wheelEffectAura && (
+            <>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 mix-blend-screen animate-pulse"
+                style={{ background: wheelEffectAura.wash }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 border-2 rounded-[2px] animate-pulse"
+                style={{ borderColor: wheelEffectAura.ring, boxShadow: wheelEffectAura.glow }}
+              />
+            </>
+          )}
 
           {(hasFoil || isHero) && (
             <div

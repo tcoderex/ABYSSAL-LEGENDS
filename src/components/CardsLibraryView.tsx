@@ -29,6 +29,7 @@ import type {
   CardData,
   ElementType,
   EffectArtByMode,
+  EffectDurationByMode,
   EffectModeId,
   EffectTriggerRecipe,
   RarityTier,
@@ -40,6 +41,13 @@ import { POWER_SOCKETS } from '../data/powerSockets';
 import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
 import { ElementEmblem, PowerSocketIcon } from './PowerSocketIcon';
 import { soundEngine } from '../audio/soundEngine';
+import {
+  NO_VISUAL_ART,
+  isVisualArtForMode,
+  sanitizeArtByMode,
+  visualArtOptionsFor,
+  type VisualArtOption,
+} from '../game/effectVisuals';
 
 interface CardsLibraryViewProps {
   cards: CardData[];
@@ -98,134 +106,6 @@ const EFFECT_MODES: {
   { id: 'lightning', label: 'LIGHTNING BLAST', icon: Zap, iconClass: 'text-sky-300' },
   { id: 'curse', label: 'CURSE MODE', icon: Skull, iconClass: 'text-purple-400' },
 ];
-
-/** One swatch in step 3: its thumbnail gradient plus the aura it paints on the card. */
-interface VisualArtOption {
-  id: VisualArtId;
-  label: string;
-  /** Thumbnail gradient drawn on the swatch button. */
-  gradient: string;
-  /** Aura painted over the card preview — absent for the bare "none" swatch. */
-  aura?: {
-    /** Colour of the outer ring around the card. */
-    ring: string;
-    /** Outer glow, as a box-shadow shorthand. */
-    glow: string;
-    /** Screen-blended wash painted inside the card frame. */
-    wash: string;
-  };
-}
-
-const NO_VISUAL_ART: VisualArtOption = {
-  id: 'none',
-  label: 'NO VISUAL ARTWORK',
-  gradient: 'linear-gradient(160deg, #17130f 0%, #0d0b09 100%)',
-};
-
-/** Step 3 — every effect mode brings its own artwork set to the forge. */
-const VISUAL_ART_OPTIONS_BY_MODE: Record<EffectModeId, VisualArtOption[]> = {
-  strike: [
-    NO_VISUAL_ART,
-    {
-      id: 'ember-strike',
-      label: 'EMBER SLASH',
-      gradient:
-        'radial-gradient(circle at 50% 76%, rgba(255,244,214,0.95) 0%, rgba(255,244,214,0) 36%),' +
-        ' linear-gradient(152deg, #ffd8a8 0%, #f0663a 36%, #8a1c12 70%, #2b0d0a 100%)',
-      aura: {
-        ring: 'rgba(251,113,133,0.9)',
-        glow: '0 0 26px rgba(251,113,133,0.95), 0 0 66px rgba(244,63,94,0.55)',
-        wash:
-          'radial-gradient(ellipse at 50% 116%, rgba(251,113,133,0.62) 0%, rgba(244,63,94,0.24) 46%, rgba(244,63,94,0) 74%)',
-      },
-    },
-  ],
-  heal: [
-    NO_VISUAL_ART,
-    {
-      id: 'life-fountain',
-      label: 'LIFE FOUNTAIN',
-      gradient:
-        'radial-gradient(circle at 50% 78%, rgba(224,247,255,0.92) 0%, rgba(224,247,255,0) 36%),' +
-        ' radial-gradient(ellipse at 50% 16%, #e0f7ff 0%, #7dd3fc 20%, #0ea5e9 50%, #075985 76%, #0c1e33 100%)',
-      aura: {
-        ring: 'rgba(125,211,252,0.85)',
-        glow: '0 0 26px rgba(56,189,248,0.95), 0 0 66px rgba(14,165,233,0.55)',
-        wash:
-          'radial-gradient(ellipse at 50% 116%, rgba(34,211,238,0.62) 0%, rgba(56,189,248,0.24) 46%, rgba(56,189,248,0) 74%)',
-      },
-    },
-  ],
-  shield: [
-    NO_VISUAL_ART,
-    {
-      id: 'aegis-dome',
-      label: 'AEGIS DOME',
-      gradient:
-        'radial-gradient(ellipse at 50% 106%, rgba(255,255,255,0.95) 0%, rgba(186,230,253,0.8) 32%, rgba(56,189,248,0.32) 62%, rgba(12,30,51,0) 86%),' +
-        ' linear-gradient(180deg, #0b1b2b 0%, #0e7490 62%, #e0f2fe 100%)',
-      aura: {
-        ring: 'rgba(186,230,253,0.9)',
-        glow: '0 0 26px rgba(125,211,252,0.95), 0 0 66px rgba(56,189,248,0.5)',
-        wash:
-          'radial-gradient(ellipse at 50% 118%, rgba(224,242,254,0.7) 0%, rgba(125,211,252,0.3) 44%, rgba(125,211,252,0) 78%)',
-      },
-    },
-  ],
-  lightning: [
-    NO_VISUAL_ART,
-    {
-      id: 'storm-bolt',
-      label: 'STORM BOLT',
-      gradient:
-        'radial-gradient(circle at 50% 22%, #fffbe6 0%, #fde047 26%, #a855f7 64%, #2e1065 100%)',
-      aura: {
-        ring: 'rgba(253,224,71,0.9)',
-        glow: '0 0 26px rgba(253,224,71,0.95), 0 0 66px rgba(168,85,247,0.55)',
-        wash:
-          'radial-gradient(ellipse at 50% 112%, rgba(253,224,71,0.6) 0%, rgba(168,85,247,0.28) 48%, rgba(168,85,247,0) 76%)',
-      },
-    },
-  ],
-  curse: [
-    NO_VISUAL_ART,
-    {
-      id: 'hex-bloom',
-      label: 'HEX BLOOM',
-      gradient:
-        'radial-gradient(circle at 50% 80%, rgba(187,247,208,0.9) 0%, rgba(187,247,208,0) 36%),' +
-        ' radial-gradient(ellipse at 50% 16%, #d8b4fe 0%, #a855f7 34%, #581c87 70%, #1b0b28 100%)',
-      aura: {
-        ring: 'rgba(192,132,252,0.9)',
-        glow: '0 0 26px rgba(168,85,247,0.95), 0 0 66px rgba(134,239,172,0.45)',
-        wash:
-          'radial-gradient(ellipse at 50% 116%, rgba(168,85,247,0.6) 0%, rgba(134,239,172,0.26) 46%, rgba(134,239,172,0) 76%)',
-      },
-    },
-  ],
-};
-
-/** Swatches offered in step 3 — the set depends on the mode picked in step 2. */
-function visualArtOptionsFor(mode: EffectModeId | null): VisualArtOption[] {
-  return mode ? VISUAL_ART_OPTIONS_BY_MODE[mode] : [];
-}
-
-/** A stored or freshly picked artwork only counts if the current mode owns it. */
-function isVisualArtForMode(mode: EffectModeId | null, art: VisualArtId): boolean {
-  if (art === 'none') return true;
-  return visualArtOptionsFor(mode).some((option) => option.id === art);
-}
-
-/** Keep only artwork entries whose own mode really owns them (old or hand-edited saves). */
-function sanitizeArtByMode(raw: EffectArtByMode | undefined): EffectArtByMode {
-  const clean: EffectArtByMode = {};
-  if (!raw) return clean;
-  for (const mode of EFFECT_MODES) {
-    const art = raw[mode.id];
-    if (art && isVisualArtForMode(mode.id, art)) clean[mode.id] = art;
-  }
-  return clean;
-}
 
 /**
  * Step 4 — trigger duration: any whole second from 1s to 20s, or ∞ (infinite).
@@ -384,18 +264,191 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   const [artByMode, setArtByMode] = useState<EffectArtByMode>({});
 
   // ---- Step 4: duration, preview and apply ----
-  const [durationSeconds, setDurationSeconds] = useState(DEFAULT_DURATION_SECONDS);
-  const [infiniteDuration, setInfiniteDuration] = useState(DEFAULT_INFINITE_DURATION);
+  /** Trigger duration per effect mode (null = ∞). Each effect keeps its own. */
+  const [durationByMode, setDurationByMode] = useState<EffectDurationByMode>({});
   const [applyNotice, setApplyNotice] = useState<string | null>(null);
   const [previewToken, setPreviewToken] = useState(0);
   const [previewing, setPreviewing] = useState(false);
   const previewTimerRef = useRef<number | null>(null);
 
   /** `null` = infinite: the visual keeps playing instead of stopping on a timer. */
-  const durationMs = infiniteDuration ? null : durationSeconds * 1000;
+  /** Duration of the effect picked in step 2 (null = ∞). */
+  const modeDurationMs = effectModeId ? durationByMode[effectModeId] ?? null : null;
+  const durationMs = modeDurationMs;
+  const durationSeconds = secondsOf(modeDurationMs);
+  const infiniteDuration = modeDurationMs === null;
+
+  /** Writes a duration onto the effect picked in step 2 only. */
+  const setModeDuration = (ms: number | null) => {
+    if (!effectModeId) return;
+    setDurationByMode((prev) => ({ ...prev, [effectModeId]: ms }));
+  };
   const [effectInspect, setEffectInspect] = useState<{ card: CardData; rect: DOMRect } | null>(
     null
   );
+
+  // ================= ATTACK MODES → 1. SELECT CARD =================
+  // Independent filter state for the Attack Modes forge.
+  const [attackSearch, setAttackSearch] = useState('');
+  const [attackElement, setAttackElement] = useState<'ALL' | ElementType>('ALL');
+  const [attackRarity, setAttackRarity] = useState<'ALL' | RarityTier>('ALL');
+  const [attackPowerMin, setAttackPowerMin] = useState('0');
+  const [attackPowerMax, setAttackPowerMax] = useState('100');
+  const [attackAttackMin, setAttackAttackMin] = useState('0');
+  const [attackAttackMax, setAttackAttackMax] = useState('1000');
+  const [selectedAttackCardId, setSelectedAttackCardId] = useState<string | null>(() =>
+    cards[0]?.id ?? null
+  );
+  const [attackModeId, setAttackModeId] = useState<EffectModeId | null>(null);
+  const [attackArtId, setAttackArtId] = useState<VisualArtId>('none');
+  /** Artwork remembered per attack mode for the selected card — survives mode switches. */
+  const [attackArtByMode, setAttackArtByMode] = useState<EffectArtByMode>({});
+
+  const [attackApplyNotice, setAttackApplyNotice] = useState<string | null>(null);
+  const [attackPreviewToken, setAttackPreviewToken] = useState(0);
+  const [attackPreviewing, setAttackPreviewing] = useState(false);
+  const attackPreviewTimerRef = useRef<number | null>(null);
+
+  const attackElements = useMemo(() => {
+    const seen: ElementType[] = [];
+    for (const c of cards) if (!seen.includes(c.element)) seen.push(c.element);
+    return seen;
+  }, [cards]);
+
+  const filteredAttackCards = useMemo(() => {
+    const q = attackSearch.trim().toLowerCase();
+    const pMin = Number(attackPowerMin) || 0;
+    const pMax = attackPowerMax === '' ? 100 : Number(attackPowerMax) || 100;
+    const aMin = Number(attackAttackMin) || 0;
+    const aMax = attackAttackMax === '' ? 1000 : Number(attackAttackMax) || 1000;
+    return cards.filter((c) => {
+      if (attackElement !== 'ALL' && c.element !== attackElement) return false;
+      if (attackRarity !== 'ALL' && c.rarity !== attackRarity) return false;
+      if (c.power < pMin || c.power > pMax) return false;
+      if (c.attack < aMin || c.attack > aMax) return false;
+      if (q && !`${c.name} ${c.effectText} ${c.element} ${c.rarity}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [
+    cards,
+    attackSearch,
+    attackElement,
+    attackRarity,
+    attackPowerMin,
+    attackPowerMax,
+    attackAttackMin,
+    attackAttackMax,
+  ]);
+
+  const selectedAttackCard = useMemo(
+    () => cards.find((c) => c.id === selectedAttackCardId) ?? null,
+    [cards, selectedAttackCardId]
+  );
+
+  const activeAttackMode = useMemo(
+    () => EFFECT_MODES.find((m) => m.id === attackModeId) ?? null,
+    [attackModeId]
+  );
+
+  /** Swatch set for the attack mode picked in step 2. */
+  const attackArtOptions = useMemo(
+    () => visualArtOptionsFor(attackModeId),
+    [attackModeId]
+  );
+
+  const activeAttackArt = useMemo(
+    () => attackArtOptions.find((o) => o.id === attackArtId) ?? null,
+    [attackArtOptions, attackArtId]
+  );
+
+  /** The aura only paints while the chosen artwork actually belongs to the active mode. */
+  const activeAttackAura = activeAttackArt?.aura ?? null;
+  const showAttackAura = activeAttackAura !== null;
+
+  const attackDurationLabel = attackModeId ? '∞ INFINITE' : 'SELECT MODE FIRST';
+
+  const clearAttackFilters = () => {
+    soundEngine.playClick();
+    setAttackSearch('');
+    setAttackElement('ALL');
+    setAttackRarity('ALL');
+    setAttackPowerMin('0');
+    setAttackPowerMax('100');
+    setAttackAttackMin('0');
+    setAttackAttackMax('1000');
+  };
+
+  // Load saved attack mode when card selection changes.
+  useEffect(() => {
+    const card = cards.find((c) => c.id === selectedAttackCardId);
+    setAttackModeId(card?.attackMode ?? null);
+    const seeded = sanitizeArtByMode(card?.effectArtByMode);
+    if (card?.attackMode && seeded[card.attackMode]) {
+      // Use the saved artwork for this attack mode if it exists.
+    }
+    setAttackArtByMode(seeded);
+    setAttackArtId(card?.attackMode && seeded[card.attackMode] ? seeded[card.attackMode] : 'none');
+    setAttackPreviewing(false);
+    if (attackPreviewTimerRef.current !== null) window.clearTimeout(attackPreviewTimerRef.current);
+  }, [selectedAttackCardId]);
+
+  useEffect(() => {
+    setAttackApplyNotice(null);
+  }, [selectedAttackCardId, attackModeId, attackArtId]);
+
+  useEffect(
+    () => () => {
+      if (attackPreviewTimerRef.current !== null) window.clearTimeout(attackPreviewTimerRef.current);
+    },
+    []
+  );
+
+  const handleAttackPlayPreview = () => {
+    soundEngine.playClick();
+    if (attackPreviewTimerRef.current !== null) {
+      window.clearTimeout(attackPreviewTimerRef.current);
+      attackPreviewTimerRef.current = null;
+    }
+    if (attackPreviewing) {
+      setAttackPreviewing(false);
+      return;
+    }
+    setAttackPreviewToken((t) => t + 1);
+    setAttackPreviewing(true);
+    // For attack modes, we just show the visual briefly (2 seconds for preview).
+    attackPreviewTimerRef.current = window.setTimeout(() => setAttackPreviewing(false), 2000);
+    document
+      .getElementById('attack-visual-preview')
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+
+  const handleAttackApply = () => {
+    soundEngine.playClick();
+    if (!selectedAttackCard) {
+      setAttackApplyNotice('Pick a card in step 1 first.');
+      return;
+    }
+    if (!activeAttackMode) {
+      setAttackApplyNotice('Choose an attack mode in step 2 first.');
+      return;
+    }
+    // Remember the artwork for this attack mode.
+    const nextAttackArtByMode: EffectArtByMode = {
+      ...attackArtByMode,
+      [activeAttackMode.id]: attackArtId,
+    };
+    setAttackArtByMode(nextAttackArtByMode);
+    onUpdateCard?.({
+      ...selectedAttackCard,
+      attackMode: activeAttackMode.id,
+      effectArtByMode: nextAttackArtByMode,
+    });
+    setAttackApplyNotice(
+      `Applied ${activeAttackMode.label} · ${activeAttackArt?.label ?? 'NO VISUAL ARTWORK'} to ${selectedAttackCard.name}.`
+    );
+  };
 
   const effectElements = useMemo(() => {
     const seen: ElementType[] = [];
@@ -479,8 +532,12 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     setArtByMode(seeded);
     setVisualArtId(mode && seeded[mode] ? seeded[mode] : 'none');
     // ∞ is the default for cards saved without a recipe; a finite save clamps onto 1s…20s.
-    setInfiniteDuration(recipe ? recipe.durationMs === null : DEFAULT_INFINITE_DURATION);
-    setDurationSeconds(secondsOf(recipe?.durationMs ?? null));
+    // Each effect keeps its own duration: seed every saved one, then fall back to the recipe.
+    const seededDurations: EffectDurationByMode = { ...(card?.effectDurationByMode ?? {}) };
+    if (recipe && seededDurations[recipe.mode] === undefined) {
+      seededDurations[recipe.mode] = recipe.durationMs;
+    }
+    setDurationByMode(seededDurations);
     setPreviewing(false);
     if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current);
     // Intentionally keyed on the card only — editing steps 2-4 must not re-hydrate.
@@ -545,11 +602,18 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
       ...artByMode,
       [activeEffectMode.id]: visualArtId,
     };
+    // Every effect stores its own duration alongside its artwork.
+    const nextDurationByMode: EffectDurationByMode = {
+      ...durationByMode,
+      [activeEffectMode.id]: durationMs,
+    };
     setArtByMode(nextArtByMode);
+    setDurationByMode(nextDurationByMode);
     onUpdateCard?.({
       ...selectedEffectCard,
       effectTrigger: recipe,
       effectArtByMode: nextArtByMode,
+      effectDurationByMode: nextDurationByMode,
     });
     setApplyNotice(
       `Applied ${activeEffectMode.label} · ${activeVisualArt?.label ?? 'NO VISUAL ARTWORK'} · ` +
@@ -1534,6 +1598,12 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         >
                           {mode.label}
                         </span>
+                        {/* Duration this effect keeps on this card */}
+                        <span className="shrink-0 font-display text-[10px] font-bold tracking-wide text-[#8a7d6a]">
+                          {durationByMode[mode.id] == null
+                            ? '∞'
+                            : `${Math.round((durationByMode[mode.id] as number) / 1000)}s`}
+                        </span>
                         {isSelected && (
                           <span
                             aria-hidden="true"
@@ -1707,8 +1777,8 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                       max={MAX_DURATION_SECONDS}
                       step={1}
                       value={durationSeconds}
-                      disabled={infiniteDuration}
-                      onChange={(e) => setDurationSeconds(Number(e.target.value))}
+                      disabled={infiniteDuration || !effectModeId}
+                      onChange={(e) => setModeDuration(Number(e.target.value) * 1000)}
                       aria-label="Trigger duration in seconds"
                       className={`flex-1 min-w-0 accent-amber-400 ${
                         infiniteDuration ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
@@ -1719,7 +1789,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                       aria-pressed={infiniteDuration}
                       onClick={() => {
                         soundEngine.playClick();
-                        setInfiniteDuration((v) => !v);
+                        setModeDuration(infiniteDuration ? DEFAULT_DURATION_SECONDS * 1000 : null);
                       }}
                       className={`shrink-0 px-2.5 py-1.5 rounded-lg border font-display text-[11px] font-bold tracking-wider cursor-pointer transition-colors ${
                         infiniteDuration
@@ -1740,8 +1810,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                           type="button"
                           onClick={() => {
                             soundEngine.playClick();
-                            setDurationSeconds(seconds);
-                            setInfiniteDuration(false);
+                            setModeDuration(seconds * 1000);
                           }}
                           aria-pressed={isActive}
                           className={`text-[10px] font-display font-bold tracking-wide cursor-pointer leading-none ${
@@ -1759,7 +1828,9 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                   </div>
 
                   <p className="text-[10px] text-[#8a7d6a] mt-1 leading-snug">
-                    {infiniteDuration
+                    {!effectModeId
+                      ? 'Choose an effect in step 2 first — each effect keeps its own duration.'
+                      : infiniteDuration
                       ? 'Default — the visual never stops on its own.'
                       : `Plays for ${durationSeconds} second${
                           durationSeconds === 1 ? '' : 's'
