@@ -290,7 +290,7 @@ export const GameCard: React.FC<GameCardProps> = ({
               </div>
 
               {/* Top-Right POWER Badge (0-100) */}
-              <div className="absolute right-1.5 -top-0.5 flex flex-col items-center z-20">
+              <div className="absolute right-2 top-1.5 flex flex-col items-center z-20">
                 <div
                   className={`${
                     compact ? 'w-12 h-12' : 'w-14 h-14'
