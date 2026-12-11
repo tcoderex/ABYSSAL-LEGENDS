@@ -29,7 +29,6 @@ import type {
   ElementType,
   EffectModeId,
   EffectTriggerRecipe,
-  EffectTriggerTiming,
   RarityTier,
   VisualArtId,
 } from '../types/game';
@@ -98,29 +97,131 @@ const EFFECT_MODES: {
   { id: 'curse', label: 'CURSE MODE', icon: Skull, iconClass: 'text-purple-400' },
 ];
 
-/** Step 3 of the Effect Triggers forge — visual artwork overlays painted onto the chosen card. */
-const VISUAL_ART_OPTIONS: { id: VisualArtId; label: string; gradient: string }[] = [
-  {
-    id: 'life-fountain',
-    label: 'LIFE FOUNTAIN',
-    gradient:
-      'radial-gradient(circle at 50% 78%, rgba(224,247,255,0.92) 0%, rgba(224,247,255,0) 36%),' +
-      ' radial-gradient(ellipse at 50% 16%, #e0f7ff 0%, #7dd3fc 20%, #0ea5e9 50%, #075985 76%, #0c1e33 100%)',
-  },
-];
+/** One swatch in step 3: its thumbnail gradient plus the aura it paints on the card. */
+interface VisualArtOption {
+  id: VisualArtId;
+  label: string;
+  /** Thumbnail gradient drawn on the swatch button. */
+  gradient: string;
+  /** Aura painted over the card preview — absent for the bare "none" swatch. */
+  aura?: {
+    /** Colour of the outer ring around the card. */
+    ring: string;
+    /** Outer glow, as a box-shadow shorthand. */
+    glow: string;
+    /** Screen-blended wash painted inside the card frame. */
+    wash: string;
+  };
+}
+
+const NO_VISUAL_ART: VisualArtOption = {
+  id: 'none',
+  label: 'NO VISUAL ARTWORK',
+  gradient: 'linear-gradient(160deg, #17130f 0%, #0d0b09 100%)',
+};
+
+/** Step 3 — every effect mode brings its own artwork set to the forge. */
+const VISUAL_ART_OPTIONS_BY_MODE: Record<EffectModeId, VisualArtOption[]> = {
+  strike: [
+    NO_VISUAL_ART,
+    {
+      id: 'ember-strike',
+      label: 'EMBER SLASH',
+      gradient:
+        'radial-gradient(circle at 50% 76%, rgba(255,244,214,0.95) 0%, rgba(255,244,214,0) 36%),' +
+        ' linear-gradient(152deg, #ffd8a8 0%, #f0663a 36%, #8a1c12 70%, #2b0d0a 100%)',
+      aura: {
+        ring: 'rgba(251,113,133,0.9)',
+        glow: '0 0 26px rgba(251,113,133,0.95), 0 0 66px rgba(244,63,94,0.55)',
+        wash:
+          'radial-gradient(ellipse at 50% 116%, rgba(251,113,133,0.62) 0%, rgba(244,63,94,0.24) 46%, rgba(244,63,94,0) 74%)',
+      },
+    },
+  ],
+  heal: [
+    NO_VISUAL_ART,
+    {
+      id: 'life-fountain',
+      label: 'LIFE FOUNTAIN',
+      gradient:
+        'radial-gradient(circle at 50% 78%, rgba(224,247,255,0.92) 0%, rgba(224,247,255,0) 36%),' +
+        ' radial-gradient(ellipse at 50% 16%, #e0f7ff 0%, #7dd3fc 20%, #0ea5e9 50%, #075985 76%, #0c1e33 100%)',
+      aura: {
+        ring: 'rgba(125,211,252,0.85)',
+        glow: '0 0 26px rgba(56,189,248,0.95), 0 0 66px rgba(14,165,233,0.55)',
+        wash:
+          'radial-gradient(ellipse at 50% 116%, rgba(34,211,238,0.62) 0%, rgba(56,189,248,0.24) 46%, rgba(56,189,248,0) 74%)',
+      },
+    },
+  ],
+  shield: [
+    NO_VISUAL_ART,
+    {
+      id: 'aegis-dome',
+      label: 'AEGIS DOME',
+      gradient:
+        'radial-gradient(ellipse at 50% 106%, rgba(255,255,255,0.95) 0%, rgba(186,230,253,0.8) 32%, rgba(56,189,248,0.32) 62%, rgba(12,30,51,0) 86%),' +
+        ' linear-gradient(180deg, #0b1b2b 0%, #0e7490 62%, #e0f2fe 100%)',
+      aura: {
+        ring: 'rgba(186,230,253,0.9)',
+        glow: '0 0 26px rgba(125,211,252,0.95), 0 0 66px rgba(56,189,248,0.5)',
+        wash:
+          'radial-gradient(ellipse at 50% 118%, rgba(224,242,254,0.7) 0%, rgba(125,211,252,0.3) 44%, rgba(125,211,252,0) 78%)',
+      },
+    },
+  ],
+  lightning: [
+    NO_VISUAL_ART,
+    {
+      id: 'storm-bolt',
+      label: 'STORM BOLT',
+      gradient:
+        'radial-gradient(circle at 50% 22%, #fffbe6 0%, #fde047 26%, #a855f7 64%, #2e1065 100%)',
+      aura: {
+        ring: 'rgba(253,224,71,0.9)',
+        glow: '0 0 26px rgba(253,224,71,0.95), 0 0 66px rgba(168,85,247,0.55)',
+        wash:
+          'radial-gradient(ellipse at 50% 112%, rgba(253,224,71,0.6) 0%, rgba(168,85,247,0.28) 48%, rgba(168,85,247,0) 76%)',
+      },
+    },
+  ],
+  curse: [
+    NO_VISUAL_ART,
+    {
+      id: 'hex-bloom',
+      label: 'HEX BLOOM',
+      gradient:
+        'radial-gradient(circle at 50% 80%, rgba(187,247,208,0.9) 0%, rgba(187,247,208,0) 36%),' +
+        ' radial-gradient(ellipse at 50% 16%, #d8b4fe 0%, #a855f7 34%, #581c87 70%, #1b0b28 100%)',
+      aura: {
+        ring: 'rgba(192,132,252,0.9)',
+        glow: '0 0 26px rgba(168,85,247,0.95), 0 0 66px rgba(134,239,172,0.45)',
+        wash:
+          'radial-gradient(ellipse at 50% 116%, rgba(168,85,247,0.6) 0%, rgba(134,239,172,0.26) 46%, rgba(134,239,172,0) 76%)',
+      },
+    },
+  ],
+};
+
+/** Swatches offered in step 3 — the set depends on the mode picked in step 2. */
+function visualArtOptionsFor(mode: EffectModeId | null): VisualArtOption[] {
+  return mode ? VISUAL_ART_OPTIONS_BY_MODE[mode] : [];
+}
+
+/** A stored or freshly picked artwork only counts if the current mode owns it. */
+function isVisualArtForMode(mode: EffectModeId | null, art: VisualArtId): boolean {
+  if (art === 'none') return true;
+  return visualArtOptionsFor(mode).some((option) => option.id === art);
+}
 
 /** Step 4 — snap points on the trigger-duration slider (0.5s … 3.0s, per the mockup). */
 const DURATION_STEPS = [500, 1000, 1500, 2000, 3000];
 const DEFAULT_DURATION_INDEX = 2; // 1.5s
 
-/** Step 4 — when the configured trigger fires in battle. */
-const TIMING_OPTIONS: { value: EffectTriggerTiming; label: string }[] = [
-  { value: 'on-summon', label: 'ON SUMMON' },
-  { value: 'turn-start', label: 'TURN START' },
-  { value: 'on-summon-turn-start', label: 'ON SUMMON / TURN START' },
-  { value: 'on-strike', label: 'ON STRIKE / DAMAGE' },
-  { value: 'deathrattle', label: 'ON DEATHRATTLE' },
-];
+function durationIndexOf(ms: number): number {
+  const index = DURATION_STEPS.indexOf(ms);
+  return index === -1 ? DEFAULT_DURATION_INDEX : index;
+}
 
 const ARENA_ART_ASSETS = [
   {
@@ -256,11 +357,10 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     () => cards[0]?.id ?? null
   );
   const [effectModeId, setEffectModeId] = useState<EffectModeId | null>(null);
-  const [visualArtId, setVisualArtId] = useState<VisualArtId | null>(null);
+  const [visualArtId, setVisualArtId] = useState<VisualArtId>('none');
 
-  // ---- Step 4: trigger duration, timing, preview and apply ----
+  // ---- Step 4: duration, preview and apply ----
   const [durationIndex, setDurationIndex] = useState(DEFAULT_DURATION_INDEX);
-  const [timing, setTiming] = useState<EffectTriggerTiming>('on-summon-turn-start');
   const [applyNotice, setApplyNotice] = useState<string | null>(null);
   const [previewToken, setPreviewToken] = useState(0);
   const [previewing, setPreviewing] = useState(false);
@@ -314,20 +414,44 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     [effectModeId]
   );
 
-  const activeVisualArt = useMemo(
-    () => VISUAL_ART_OPTIONS.find((o) => o.id === visualArtId) ?? null,
-    [visualArtId]
+  /** Swatch set for the mode picked in step 2 — empty until an effect is chosen. */
+  const visualArtOptions = useMemo(
+    () => visualArtOptionsFor(effectModeId),
+    [effectModeId]
   );
 
-  /** The aura shows while a visual is chosen, and again while a preview is playing. */
-  const showVisualAura = Boolean(activeVisualArt) || previewing;
+  const activeVisualArt = useMemo(
+    () => visualArtOptions.find((o) => o.id === visualArtId) ?? null,
+    [visualArtOptions, visualArtId]
+  );
+
+  /** The aura only paints while the chosen artwork actually belongs to the active mode. */
+  const activeAura = activeVisualArt?.aura ?? null;
+  const showVisualAura = activeAura !== null;
 
   const durationLabel = `${(durationMs / 1000).toFixed(1)}s`;
+
+  // Every card keeps its own recipe: picking a card in step 1 restores steps 2-4.
+  useEffect(() => {
+    const card = cards.find((c) => c.id === selectedEffectCardId);
+    const recipe = card?.effectTrigger;
+    const mode = recipe?.mode ?? null;
+    setEffectModeId(mode);
+    // A stored artwork only comes back if the card's own mode still owns it.
+    setVisualArtId(
+      recipe && isVisualArtForMode(mode, recipe.visualArt) ? recipe.visualArt : 'none'
+    );
+    setDurationIndex(recipe ? durationIndexOf(recipe.durationMs) : DEFAULT_DURATION_INDEX);
+    setPreviewing(false);
+    if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current);
+    // Intentionally keyed on the card only — editing steps 2-4 must not re-hydrate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedEffectCardId]);
 
   // Any change to the recipe invalidates the confirmation message from APPLY.
   useEffect(() => {
     setApplyNotice(null);
-  }, [selectedEffectCardId, effectModeId, visualArtId, durationIndex, timing]);
+  }, [selectedEffectCardId, effectModeId, visualArtId, durationIndex]);
 
   // Stop the preview timer if the forge unmounts mid-play.
   useEffect(
@@ -358,20 +482,15 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
       setApplyNotice('Choose an effect in step 2 first.');
       return;
     }
-    if (!activeVisualArt) {
-      setApplyNotice('Choose a visual artwork in step 3 first.');
-      return;
-    }
     const recipe: EffectTriggerRecipe = {
       mode: activeEffectMode.id,
-      visualArt: activeVisualArt.id,
+      visualArt: visualArtId,
       durationMs,
-      timing,
     };
     onUpdateCard?.({ ...selectedEffectCard, effectTrigger: recipe });
     setApplyNotice(
-      `Applied ${activeEffectMode.label} · ${activeVisualArt.label} · ${durationLabel} · ` +
-        `${TIMING_OPTIONS.find((o) => o.value === timing)?.label ?? timing} to ${selectedEffectCard.name}.`
+      `Applied ${activeEffectMode.label} · ${activeVisualArt?.label ?? 'NO VISUAL ARTWORK'} · ` +
+        `${durationLabel} to ${selectedEffectCard.name}.`
     );
   };
 
@@ -1327,6 +1446,10 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         onClick={() => {
                           soundEngine.playClick();
                           setEffectModeId(mode.id);
+                          // Each mode owns its artwork — carrying an old one over is invalid.
+                          setVisualArtId((prev) =>
+                            isVisualArtForMode(mode.id, prev) ? prev : 'none'
+                          );
                         }}
                         className={`w-full px-3 py-2.5 rounded-lg border flex items-center gap-2.5 cursor-pointer transition-all text-left ${
                           isSelected
@@ -1386,7 +1509,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                 {selectedEffectCard ? (
                   <>
                     {/* The single card chosen in step 1, wearing the active visual */}
-                    <div className="flex justify-center py-2.5">
+                    <div id="effect-visual-preview" className="flex justify-center py-2.5 scroll-mt-24">
                       <div className="relative inline-flex">
                         <GameCard
                           card={selectedEffectCard}
@@ -1395,33 +1518,39 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                           compact
                           enableTilt={false}
                         />
-                        {activeVisualArt && (
-                          <>
+                        {showVisualAura && activeAura && (
+                          <React.Fragment key={previewToken}>
                             <span
                               aria-hidden="true"
-                              className="pointer-events-none absolute -inset-2.5 rounded-[28px] border-2 border-sky-300/85 shadow-[0_0_26px_rgba(56,189,248,0.95),0_0_66px_rgba(14,165,233,0.55)] animate-pulse"
+                              className="pointer-events-none absolute -inset-2.5 rounded-[28px] border-2 animate-pulse"
+                              style={{
+                                borderColor: activeAura.ring,
+                                boxShadow: activeAura.glow,
+                              }}
                             />
                             <span
                               aria-hidden="true"
                               className="pointer-events-none absolute inset-0 rounded-[20px] mix-blend-screen animate-pulse"
-                              style={{
-                                background:
-                                  'radial-gradient(ellipse at 50% 116%, rgba(34,211,238,0.62) 0%, rgba(56,189,248,0.24) 46%, rgba(56,189,248,0) 74%)',
-                              }}
+                              style={{ background: activeAura.wash }}
                             />
-                          </>
+                          </React.Fragment>
                         )}
                       </div>
                     </div>
 
                     {/* Name of the visual currently painted on the card */}
                     <div className="text-center font-display text-[11px] font-bold tracking-wider text-[#f3cf88]">
-                      {activeVisualArt ? activeVisualArt.label : 'NO VISUAL ARTWORK YET'}
+                      {!activeEffectMode
+                        ? 'PICK AN EFFECT IN STEP 2'
+                        : `${activeVisualArt?.label ?? NO_VISUAL_ART.label}${
+                            previewing ? ' · PREVIEW' : ''
+                          }`}
                     </div>
 
-                    {/* Artwork swatches */}
+                    {/* Artwork swatches — the set belongs to the effect chosen in step 2 */}
+                    {activeEffectMode ? (
                     <div className="flex flex-wrap justify-center gap-3 pt-1">
-                      {VISUAL_ART_OPTIONS.map((option) => {
+                      {visualArtOptions.map((option) => {
                         const isActive = visualArtId === option.id;
                         return (
                           <div
@@ -1434,7 +1563,10 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                               aria-label={`Toggle ${option.label} visual artwork`}
                               onClick={() => {
                                 soundEngine.playClick();
-                                setVisualArtId(isActive ? null : option.id);
+                                // Picking an active swatch clears it back to NO VISUAL ARTWORK.
+                                setVisualArtId(
+                                  isActive && option.id !== 'none' ? 'none' : option.id
+                                );
                               }}
                               className={`relative w-[78px] h-[64px] rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
                                 isActive
@@ -1447,6 +1579,14 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                                 style={{ background: option.gradient }}
                               />
                               <span className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-white/10" />
+                              {option.id === 'none' && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute inset-0 flex items-center justify-center"
+                                >
+                                  <span className="block w-[64%] h-[2px] rotate-[-32deg] bg-[#7c613d]" />
+                                </span>
+                              )}
                               {isActive && (
                                 <span
                                   aria-hidden="true"
@@ -1467,11 +1607,16 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         );
                       })}
                     </div>
+                    ) : (
+                      <div className="fantasy-inset rounded-lg py-6 px-3 text-center text-[11px] text-[#b8aa93]">
+                        Choose an effect in step 2 — each effect owns its own artwork.
+                      </div>
+                    )}
 
                     <p className="text-[10px] text-[#8a7d6a] text-center leading-snug">
-                      {activeVisualArt
-                        ? 'Click the swatch again to clear the visual.'
-                        : 'Pick a swatch to paint it onto the card.'}
+                      {showVisualAura
+                        ? 'Painted on this card — pick NO VISUAL ARTWORK to clear it.'
+                        : 'Pick a swatch to paint it onto this card.'}
                     </p>
                   </>
                 ) : (
@@ -1481,24 +1626,95 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                 )}
               </section>
 
-              {/* ============ 4 — not built yet ============ */}
-              {[
-                { step: '4', title: 'TRIGGER DURATION & TIMING' },
-              ].map((s) => (
-                <section
-                  key={s.step}
-                  className="rounded-xl border border-[#5b472f] bg-[#141110] p-4 min-h-[320px] flex flex-col gap-3"
-                >
-                  <h3 className="font-display text-sm font-bold tracking-wider text-[#a99a82]">
-                    {s.step}. {s.title}
-                  </h3>
-                  <div className="flex-1 rounded-lg border border-dashed border-[#4a3a26] bg-[#0f0d0b] flex items-center justify-center px-4 text-center">
-                    <span className="text-[11px] text-[#8a7d6a] leading-relaxed">
-                      Coming next — step {s.step} lands here.
-                    </span>
+              {/* ============ 4. TRIGGER DURATION & TIMING ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3 min-h-[320px]">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  4. TRIGGER DURATION
+                </h3>
+
+                {/* Duration slider with0.5s → 3.0s snap points */}
+                <div>
+                  <span className={FILTER_LABEL_CLASS}>TRIGGER DURATION</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={DURATION_STEPS.length - 1}
+                    step={1}
+                    value={durationIndex}
+                    onChange={(e) => setDurationIndex(Number(e.target.value))}
+                    aria-label="Trigger duration"
+                    className="w-full accent-amber-400 cursor-pointer"
+                  />
+                  <div className="flex items-start justify-between gap-1 mt-1">
+                    {DURATION_STEPS.map((ms, i) => (
+                      <button
+                        key={ms}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setDurationIndex(i);
+                        }}
+                        aria-pressed={i === durationIndex}
+                        className={`text-[10px] font-display font-bold tracking-wide cursor-pointer leading-none ${
+                          i === durationIndex
+                            ? 'text-amber-100'
+                            : 'text-[#8a7d6a] hover:text-[#d6c4a8]'
+                        }`}
+                      >
+                        {(ms / 1000).toFixed(1)}s
+                      </button>
+                    ))}
                   </div>
-                </section>
-              ))}
+                </div>
+
+                {/* Preview the aura on the panel 3 card for the configured duration */}
+                <button
+                  type="button"
+                  onClick={handlePlayPreview}
+                  className="w-full py-2 rounded-lg border border-[#5a442e] bg-[#181310] hover:border-amber-400/70 hover:bg-[#1d1712] font-display text-[11px] font-bold tracking-wider text-[#cfc2ab] cursor-pointer transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
+                  PLAY VISUAL PREVIEW
+                </button>
+
+                {/* Commit the whole recipe onto the card chosen in step 1 */}
+                <button
+                  type="button"
+                  onClick={handleApplyEffect}
+                  className="w-full btn-bronze-gold py-2.5 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer mt-auto"
+                >
+                  APPLY EFFECT TO CARD
+                </button>
+
+                {/* Recipe summary + apply confirmation / validation */}
+                <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a] space-y-1">
+                  <div>
+                    {selectedEffectCard && activeEffectMode && activeVisualArt ? (
+                      <>
+                        <strong className="text-amber-200">{activeEffectMode.label}</strong>
+                        {' · '}
+                        {activeVisualArt.label} · {durationLabel}
+                      </>
+                    ) : (
+                      <span className="text-[#8a7d6a]">
+                        Finish steps 1–3 to build the recipe.
+                      </span>
+                    )}
+                  </div>
+                  {applyNotice && (
+                    <p
+                      role="status"
+                      className={`text-[10.5px] leading-snug ${
+                        applyNotice.startsWith('Applied')
+                          ? 'text-emerald-300'
+                          : 'text-rose-300'
+                      }`}
+                    >
+                      {applyNotice}
+                    </p>
+                  )}
+                </div>
+              </section>
             </div>
           </div>
         )}

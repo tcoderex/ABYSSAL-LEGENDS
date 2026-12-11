@@ -282,6 +282,7 @@ export default function App() {
           onAssignArtKey={handleAssignArtKey}
           onBack={() => setScreen('title')}
           onDeleteCustomCard={handleDeleteCustomCard}
+          onUpdateCard={handleUpdateCustomCard}
         />
       )}
 

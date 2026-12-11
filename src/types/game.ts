@@ -90,7 +90,7 @@ export interface CardData {
   drawOnSummon?: number;
   isCustom?: boolean;
   createdAt?: number;
-  /** Effect Trigger forge recipe (effect + visual + duration + timing), when configured. */
+  /** Effect Trigger forge recipe (effect + visual + duration), when configured. */
   effectTrigger?: EffectTriggerRecipe;
 }
 
@@ -129,30 +129,31 @@ export interface CombatTriggerCallout {
 
 export type PlayMode = 'duel' | 'battle';
 
-/** When a card's Effect Trigger recipe fires during battle (step 4 of the forge). */
-export type EffectTriggerTiming =
-  | 'on-summon'
-  | 'turn-start'
-  | 'on-summon-turn-start'
-  | 'on-strike'
-  | 'deathrattle';
-
 /** The five battlefield effect modes picked in Effect Triggers step 2. */
 export type EffectModeId = 'strike' | 'heal' | 'shield' | 'lightning' | 'curse';
 
-/** Visual artwork overlay painted onto a card in Effect Triggers step 3. */
-export type VisualArtId = 'life-fountain';
+/**
+ * Visual artwork overlay painted onto a card in Effect Triggers step 3 ('none' = bare card).
+ * Each effect mode owns its own set: strike → ember-strike, heal → life-fountain,
+ * shield → aegis-dome, lightning → storm-bolt, curse → hex-bloom.
+ */
+export type VisualArtId =
+  | 'none'
+  | 'ember-strike'
+  | 'life-fountain'
+  | 'aegis-dome'
+  | 'storm-bolt'
+  | 'hex-bloom';
 
 /**
- * The full recipe assembled by Effect Triggers steps 1-4 and stored on the card,
- * so battle can replay the exact preview the user configured.
+ * The recipe assembled by Effect Triggers steps 1-4 and stored per card, so battle
+ * can replay the exact preview the user configured for that specific card.
  */
 export interface EffectTriggerRecipe {
   mode: EffectModeId;
   visualArt: VisualArtId;
   /** How long the visual plays for when the trigger fires, in milliseconds. */
   durationMs: number;
-  timing: EffectTriggerTiming;
 }
 
 export type AppScreen =
