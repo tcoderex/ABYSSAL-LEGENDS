@@ -32,6 +32,8 @@ interface GameCardProps {
   enableTilt?: boolean;
   idleBreathe?: boolean;
   isActiveTurn?: boolean;
+  /** Show the "POWER:" label inside the badge (right-click inspect view only). */
+  showPowerLabel?: boolean;
   className?: string;
 }
 
@@ -79,6 +81,7 @@ export const GameCard: React.FC<GameCardProps> = ({
   enableTilt = true,
   idleBreathe = false,
   isActiveTurn = false,
+  showPowerLabel = false,
   className = '',
 }) => {
   const [internalEffectOpen, setInternalEffectOpen] = useState(false);
@@ -289,29 +292,6 @@ export const GameCard: React.FC<GameCardProps> = ({
                 </div>
               </div>
 
-              {/* Top-Right POWER Badge (0-100) */}
-              <div className="absolute right-2 top-1.5 flex flex-col items-center z-20">
-                <div
-                  className={`${
-                    compact ? 'w-12 h-12' : 'w-14 h-14'
-                  } rounded-full flex flex-col items-center justify-center border-2 border-amber-300 shadow-[0_0_16px_rgba(59,130,246,0.75)]`}
-                  style={{
-                    background:
-                      'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)',
-                  }}
-                >
-                  <span className="text-[7px] font-bold tracking-wider text-amber-200 leading-none">
-                    POWER:
-                  </span>
-                  <span
-                    className={`font-display font-extrabold text-white tabular-nums leading-none ${
-                      compact ? 'text-[17px]' : 'text-[20px]'
-                    }`}
-                  >
-                    {card.power}
-                  </span>
-                </div>
-              </div>
             </div>
 
             {/* Center Artwork Frame */}
@@ -498,6 +478,39 @@ export const GameCard: React.FC<GameCardProps> = ({
                   }`}
                 />
               </div>
+            </div>
+          </div>
+
+          {/* Top-Right POWER Badge (0-100) — outside the inner frame so the circle is never clipped */}
+          <div
+            className="pointer-events-none absolute z-40 flex flex-col items-center"
+            style={{
+              top: 'calc(4px + var(--power-badge-offset-y, 0px))',
+              right: 'calc(7px + var(--power-badge-offset-x, 0px))',
+            }}
+          >
+            <div
+              className="rounded-full flex flex-col items-center justify-center border-2 border-amber-300 shadow-[0_0_16px_rgba(59,130,246,0.75)]"
+              style={{
+                width: `calc(${compact ? 48 : 56}px * var(--power-badge-scale, 1))`,
+                height: `calc(${compact ? 48 : 56}px * var(--power-badge-scale, 1))`,
+                background:
+                  'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)',
+              }}
+            >
+              {showPowerLabel && (
+                <span className="text-[7px] font-bold tracking-wider text-amber-200 leading-none">
+                  POWER:
+                </span>
+              )}
+              <span
+                className="font-display font-extrabold text-white tabular-nums leading-none"
+                style={{
+                  fontSize: `calc(${compact ? 17 : 20}px * var(--power-badge-scale, 1))`,
+                }}
+              >
+                {card.power}
+              </span>
             </div>
           </div>
         </div>

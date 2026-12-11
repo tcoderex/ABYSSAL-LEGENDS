@@ -151,6 +151,14 @@ export default function App() {
     savePersistedSettings(settings);
   }, [settings]);
 
+  // Expose the POWER badge tuning as CSS variables, so every big card follows it.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--power-badge-scale', String(settings.powerBadgeScale));
+    root.style.setProperty('--power-badge-offset-x', `${settings.powerBadgeOffsetX}px`);
+    root.style.setProperty('--power-badge-offset-y', `${settings.powerBadgeOffsetY}px`);
+  }, [settings.powerBadgeScale, settings.powerBadgeOffsetX, settings.powerBadgeOffsetY]);
+
   const handleSaveCustomCard = (newCard: CardData) => {
     setCards((prev) => {
       const updated = [newCard, ...prev];

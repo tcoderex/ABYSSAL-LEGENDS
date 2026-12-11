@@ -1280,6 +1280,117 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   <Layers className="w-4 h-4 text-amber-300" />
                   CARDS LIBRARIES
                 </button>
+
+                {/* POWER badge tuning for the big card views */}
+                <div className="pt-3 border-t border-[#4b3a26] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      POWER BADGE TUNING
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playToggle(false);
+                        onUpdateSettings({
+                          ...settings,
+                          powerBadgeScale: 1.0,
+                          powerBadgeOffsetX: 0,
+                          powerBadgeOffsetY: 0,
+                        });
+                      }}
+                      className="px-2 py-1 rounded border border-[#6e563a] bg-[#2a2420] text-[10px] font-display font-bold tracking-wider text-[#d9ccb4] hover:border-[#8e6e43] cursor-pointer"
+                    >
+                      RESET
+                    </button>
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-[#a99a82]">
+                    Move and resize the blue POWER circle on the big card previews.
+                  </p>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">BADGE SIZE</span>
+                      <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                        {Math.round(settings.powerBadgeScale * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={1.6}
+                      step={0.1}
+                      value={settings.powerBadgeScale}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, powerBadgeScale: Number(e.target.value) })
+                      }
+                      aria-label="Power Badge Size"
+                      className="fantasy-slider w-full cursor-pointer"
+                      style={{
+                        background: `linear-gradient(90deg, #e59a34 ${((settings.powerBadgeScale - 0.6) / 1.0) * 100}%, #14100d ${((settings.powerBadgeScale - 0.6) / 1.0) * 100}%)`,
+                      }}
+                    />
+                    <div className="flex justify-between text-[10px] text-[#a99a82]">
+                      <span>60%</span>
+                      <span>160%</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">HORIZONTAL POSITION</span>
+                      <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                        {settings.powerBadgeOffsetX}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-60}
+                      max={60}
+                      step={1}
+                      value={settings.powerBadgeOffsetX}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, powerBadgeOffsetX: Number(e.target.value) })
+                      }
+                      aria-label="Power Badge Horizontal Position"
+                      className="fantasy-slider w-full cursor-pointer"
+                      style={{
+                        background: `linear-gradient(90deg, #e59a34 ${((settings.powerBadgeOffsetX + 60) / 120) * 100}%, #14100d ${((settings.powerBadgeOffsetX + 60) / 120) * 100}%)`,
+                      }}
+                    />
+                    <div className="flex justify-between text-[10px] text-[#a99a82]">
+                      <span>LEFT -60px</span>
+                      <span>RIGHT +60px</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">VERTICAL POSITION</span>
+                      <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                        {settings.powerBadgeOffsetY}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-60}
+                      max={60}
+                      step={1}
+                      value={settings.powerBadgeOffsetY}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, powerBadgeOffsetY: Number(e.target.value) })
+                      }
+                      aria-label="Power Badge Vertical Position"
+                      className="fantasy-slider w-full cursor-pointer"
+                      style={{
+                        background: `linear-gradient(90deg, #e59a34 ${((settings.powerBadgeOffsetY + 60) / 120) * 100}%, #14100d ${((settings.powerBadgeOffsetY + 60) / 120) * 100}%)`,
+                      }}
+                    />
+                    <div className="flex justify-between text-[10px] text-[#a99a82]">
+                      <span>UP -60px</span>
+                      <span>DOWN +60px</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </OptionsSection>

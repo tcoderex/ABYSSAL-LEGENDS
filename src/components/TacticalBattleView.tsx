@@ -3015,6 +3015,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 enableTilt
                 idleBreathe
                 compact
+                showPowerLabel
                 effectOpen={Boolean(effectOpenKeys[inspectedCardPreview.key])}
                 onToggleEffect={() => toggleEffectKey(inspectedCardPreview.key)}
               />

@@ -92,6 +92,8 @@ export interface CardData {
   createdAt?: number;
   /** Effect Trigger forge recipe (effect + visual + duration), when configured. */
   effectTrigger?: EffectTriggerRecipe;
+  /** Artwork saved per effect mode, so switching modes in step 2 recalls it. */
+  effectArtByMode?: EffectArtByMode;
 }
 
 export interface StatusState {
@@ -146,14 +148,23 @@ export type VisualArtId =
   | 'hex-bloom';
 
 /**
+ * Artwork a card has saved for each effect mode. Changing the mode in step 2
+ * looks the mode up here instead of clearing the artwork.
+ */
+export type EffectArtByMode = Partial<Record<EffectModeId, VisualArtId>>;
+
+/**
  * The recipe assembled by Effect Triggers steps 1-4 and stored per card, so battle
  * can replay the exact preview the user configured for that specific card.
  */
 export interface EffectTriggerRecipe {
   mode: EffectModeId;
   visualArt: VisualArtId;
-  /** How long the visual plays for when the trigger fires, in milliseconds. */
-  durationMs: number;
+  /**
+   * How long the visual plays for when the trigger fires, in milliseconds.
+   * `null` means infinite — the visual never stops on its own (the default).
+   */
+  durationMs: number | null;
 }
 
 export type AppScreen =
@@ -213,6 +224,12 @@ export interface GameSettings {
   rightClickPreviewScale: number;
   /** Scale multiplier for hover card preview. Default 1.0. Range 0.5 to 2.0. */
   hoverPreviewScale: number;
+  /** Size multiplier for the POWER badge on big cards. Default 1.0. Range 0.6 to 1.6. */
+  powerBadgeScale: number;
+  /** Horizontal shift in px of the POWER badge from its default spot. Default 0. Range -60 to 60. */
+  powerBadgeOffsetX: number;
+  /** Vertical shift in px of the POWER badge from its default spot. Default 0. Range -60 to 60. */
+  powerBadgeOffsetY: number;
   /** Position mode shared by hover and right-click previews. */
   previewPositionMode: 'center' | 'follow-card';
   /** Base delay (ms) between AI control actions. Default 520. Higher is slower. */
