@@ -1,4 +1,5 @@
 import { clampNumber, getElementalMultiplier } from './cardLogic';
+import { cardAttackVisualSpec } from './attackVisuals';
 import type { BattleBoardUnit, CardData } from '../types/game';
 
 export const GRID_SLOT_COUNT = 9;
@@ -421,15 +422,15 @@ export function resolveBoardUnitAttack(
     defBoard[targetSlot] = { ...defender, currentHealth: nextHp };
   }
 
-  const beam = getElementBeamColors(attacker.card.element);
+  const spec = cardAttackVisualSpec(attacker.card);
   const event: GridCombatHitEvent = {
     side: attackerSide,
     fromSlot: attackerSlot,
     toSlot: targetSlot,
     damage,
     label: `${attacker.card.name} STRIKE`,
-    color: beam.color,
-    secondary: beam.secondary,
+    color: spec.beamColor,
+    secondary: spec.beamSecondary,
     ko,
   };
 

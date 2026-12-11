@@ -88,6 +88,30 @@ export type SummonArtId =
   | 'frost-gate'
   | 'void-storm';
 
+/**
+ * Attack projectile / beam / VFX art picked in Attack Modes forge.
+ * 'element' follows the card's own element automatically.
+ */
+export type AttackArtId =
+  | 'element'
+  | 'frost-beam'
+  | 'shadow-beam'
+  | 'flame-beam'
+  | 'storm-lightning'
+  | 'solar-beam'
+  | 'venom-beam'
+  | 'earth-beam'
+  | 'flame-slash'
+  | 'aegis-ward'
+  | 'storm-surge'
+  | 'void-rift'
+  | 'crimson-slash'
+  | 'venom-fang'
+  | 'titan-roar'
+  | 'skull-curse'
+  | 'blood-pact'
+  | 'spike-carapace';
+
 export interface CardData {
   id: string;
   name: string;
@@ -112,6 +136,10 @@ export interface CardData {
   effectDurationByMode?: EffectDurationByMode;
   /** Default attack mode used in battle (wheel selection). */
   attackMode?: EffectModeId;
+  /** Default attack projectile/beam art chosen in the Attack Modes forge. */
+  attackArt?: AttackArtId;
+  /** Attack projectile/beam art saved per attack mode. */
+  attackArtByMode?: Partial<Record<EffectModeId, AttackArtId>>;
   /** Summoning art this card rises with (ring, beams and sparks). */
   summonArt?: SummonArtId;
 }

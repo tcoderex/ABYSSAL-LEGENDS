@@ -26,6 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type {
+  AttackArtId,
   CardData,
   ElementType,
   EffectArtByMode,
@@ -39,6 +40,7 @@ import type {
 import { GameCard } from './GameCard';
 import { BattleCardTile } from './BattleCardTile';
 import { EffectAuraOverlay } from './EffectAuraOverlay';
+import { AttackPreviewModal } from './AttackPreviewModal';
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
 import { ElementEmblem, PowerSocketIcon } from './PowerSocketIcon';
@@ -51,6 +53,11 @@ import {
   type VisualArtOption,
 } from '../game/effectVisuals';
 import { SUMMON_ART_OPTIONS, summonArtColors } from '../game/summonVisuals';
+import {
+  ATTACK_ART_OPTIONS,
+  attackArtSpec,
+  type AttackArtOption,
+} from '../game/attackVisuals';
 
 interface CardsLibraryViewProps {
   cards: CardData[];
@@ -308,14 +315,14 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     cards[0]?.id ?? null
   );
   const [attackModeId, setAttackModeId] = useState<EffectModeId | null>(null);
-  const [attackArtId, setAttackArtId] = useState<VisualArtId>('none');
-  /** Artwork remembered per attack mode for the selected card — survives mode switches. */
-  const [attackArtByMode, setAttackArtByMode] = useState<EffectArtByMode>({});
+  const [attackArtId, setAttackArtId] = useState<AttackArtId>('element');
+  /** Attack projectile art remembered per attack mode for the selected card. */
+  const [attackArtByMode, setAttackArtByMode] = useState<Partial<Record<EffectModeId, AttackArtId>>>(
+    {}
+  );
 
   const [attackApplyNotice, setAttackApplyNotice] = useState<string | null>(null);
-  const [attackPreviewToken, setAttackPreviewToken] = useState(0);
-  const [attackPreviewing, setAttackPreviewing] = useState(false);
-  const attackPreviewTimerRef = useRef<number | null>(null);
+  const [attackPreviewModalOpen, setAttackPreviewModalOpen] = useState(false);
 
   const attackElements = useMemo(() => {
     const seen: ElementType[] = [];
@@ -360,22 +367,25 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     [attackModeId]
   );
 
-  /** Swatch set for the attack mode picked in step 2. */
-  const attackArtOptions = useMemo(
-    () => visualArtOptionsFor(attackModeId),
-    [attackModeId]
+  const activeAttackArtOption = useMemo(
+    () => ATTACK_ART_OPTIONS.find((o) => o.id === attackArtId) ?? ATTACK_ART_OPTIONS[0],
+    [attackArtId]
   );
 
-  const activeAttackArt = useMemo(
-    () => attackArtOptions.find((o) => o.id === attackArtId) ?? null,
-    [attackArtOptions, attackArtId]
+  const resolvedAttackPreview = useMemo(
+    () => attackArtSpec(attackArtId, selectedAttackCard?.element ?? 'DARK'),
+    [attackArtId, selectedAttackCard?.element]
   );
 
-  /** The aura only paints while the chosen artwork actually belongs to the active mode. */
-  const activeAttackAura = activeAttackArt?.aura ?? null;
-  const showAttackAura = activeAttackAura !== null;
-
-  const attackDurationLabel = attackModeId ? '∞ INFINITE' : 'SELECT MODE FIRST';
+  const attackSavedOnCard = useMemo(() => {
+    if (!selectedAttackCard) return false;
+    const savedArt =
+      (attackModeId && selectedAttackCard.attackArtByMode?.[attackModeId]) ||
+      selectedAttackCard.attackArt ||
+      'element';
+    const modeMatches = !attackModeId || selectedAttackCard.attackMode === attackModeId;
+    return modeMatches && savedArt === attackArtId;
+  }, [selectedAttackCard, attackModeId, attackArtId]);
 
   const clearAttackFilters = () => {
     soundEngine.playClick();
@@ -388,47 +398,29 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     setAttackAttackMax('1000');
   };
 
-  // Load saved attack mode when card selection changes.
+  // Load saved attack mode and attack beam art when card selection changes.
   useEffect(() => {
     const card = cards.find((c) => c.id === selectedAttackCardId);
     const mode = card?.attackMode ?? null;
     setAttackModeId(mode);
-    const seeded = sanitizeArtByMode(card?.effectArtByMode);
-    const savedArt: VisualArtId = mode && seeded[mode] ? seeded[mode] : 'none';
-    setAttackArtByMode(seeded);
-    setAttackArtId(savedArt);
-    setAttackPreviewing(false);
-    if (attackPreviewTimerRef.current !== null) window.clearTimeout(attackPreviewTimerRef.current);
-  }, [selectedAttackCardId]);
+    const savedByMode = card?.attackArtByMode ?? {};
+    setAttackArtByMode(savedByMode);
+    const initialArt: AttackArtId = (mode && savedByMode[mode]) || card?.attackArt || 'element';
+    setAttackArtId(initialArt);
+    setAttackPreviewModalOpen(false);
+  }, [selectedAttackCardId, cards]);
 
   useEffect(() => {
     setAttackApplyNotice(null);
   }, [selectedAttackCardId, attackModeId, attackArtId]);
 
-  useEffect(
-    () => () => {
-      if (attackPreviewTimerRef.current !== null) window.clearTimeout(attackPreviewTimerRef.current);
-    },
-    []
-  );
-
   const handleAttackPlayPreview = () => {
     soundEngine.playClick();
-    if (attackPreviewTimerRef.current !== null) {
-      window.clearTimeout(attackPreviewTimerRef.current);
-      attackPreviewTimerRef.current = null;
-    }
-    if (attackPreviewing) {
-      setAttackPreviewing(false);
+    if (!selectedAttackCard) {
+      setAttackApplyNotice('Pick a card in step 1 first.');
       return;
     }
-    setAttackPreviewToken((t) => t + 1);
-    setAttackPreviewing(true);
-    // For attack modes, we just show the visual briefly (2 seconds for preview).
-    attackPreviewTimerRef.current = window.setTimeout(() => setAttackPreviewing(false), 2000);
-    document
-      .getElementById('attack-visual-preview')
-      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setAttackPreviewModalOpen(true);
   };
 
   const handleAttackApply = () => {
@@ -437,23 +429,21 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
       setAttackApplyNotice('Pick a card in step 1 first.');
       return;
     }
-    if (!activeAttackMode) {
-      setAttackApplyNotice('Choose an attack mode in step 2 first.');
-      return;
-    }
-    // Remember the artwork for this attack mode.
-    const nextAttackArtByMode: EffectArtByMode = {
+    const nextAttackArtByMode: Partial<Record<EffectModeId, AttackArtId>> = {
       ...attackArtByMode,
-      [activeAttackMode.id]: attackArtId,
+      ...(activeAttackMode ? { [activeAttackMode.id]: attackArtId } : {}),
     };
     setAttackArtByMode(nextAttackArtByMode);
     onUpdateCard?.({
       ...selectedAttackCard,
-      attackMode: activeAttackMode.id,
-      effectArtByMode: nextAttackArtByMode,
+      ...(activeAttackMode ? { attackMode: activeAttackMode.id } : {}),
+      attackArt: attackArtId,
+      attackArtByMode: nextAttackArtByMode,
     });
     setAttackApplyNotice(
-      `Applied ${activeAttackMode.label} · ${activeAttackArt?.label ?? 'NO VISUAL ARTWORK'} to ${selectedAttackCard.name}.`
+      `Applied ${
+        activeAttackMode ? `${activeAttackMode.label} · ` : ''
+      }${activeAttackArtOption.label} to ${selectedAttackCard.name}.`
     );
   };
 
@@ -2263,10 +2253,10 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             {/* Workflow banner */}
             <div className="fantasy-panel rounded-xl p-5 sm:p-6">
               <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
-                BATTLEFIELD ATTACK MODES - DEFAULT MODE FORGE
+                BATTLEFIELD ATTACK MODES - ATTACK ART GALLERY &amp; PREVIEW
               </h2>
               <p className="text-sm text-[#c8b99f]">
-                Select a card, assign its default attack mode, customize the visual art, and apply.
+                All attack beams, bolts, slashes, and curses collected in one gallery. Pick a card and an attack art, click Play Preview to watch it strike an enemy in battle, or apply it to the card.
               </p>
             </div>
 
@@ -2365,7 +2355,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         value={attackPowerMin}
                         onChange={(e) => setAttackPowerMin(e.target.value)}
                         aria-label="Minimum power"
-                        className={`${FILTER_INPUT_CLASS} w-12`}
+                        className={`${FILTER_INPUT_CLASS} w-14`}
                       />
                       <span>-</span>
                       <input
@@ -2375,7 +2365,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         value={attackPowerMax}
                         onChange={(e) => setAttackPowerMax(e.target.value)}
                         aria-label="Maximum power"
-                        className={`${FILTER_INPUT_CLASS} w-12`}
+                        className={`${FILTER_INPUT_CLASS} w-14`}
                       />
                     </div>
                   </div>
@@ -2391,7 +2381,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         value={attackAttackMin}
                         onChange={(e) => setAttackAttackMin(e.target.value)}
                         aria-label="Minimum attack"
-                        className={`${FILTER_INPUT_CLASS} w-14`}
+                        className={`${FILTER_INPUT_CLASS} w-16`}
                       />
                       <span>-</span>
                       <input
@@ -2402,7 +2392,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         value={attackAttackMax}
                         onChange={(e) => setAttackAttackMax(e.target.value)}
                         aria-label="Maximum attack"
-                        className={`${FILTER_INPUT_CLASS} w-14`}
+                        className={`${FILTER_INPUT_CLASS} w-16`}
                       />
                     </div>
                   </div>
@@ -2496,9 +2486,15 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         aria-pressed={isSelected}
                         onClick={() => {
                           soundEngine.playClick();
-                          setAttackModeId(mode.id);
-                          // Each mode keeps its own artwork — switching restores it.
-                          setAttackArtId(attackArtByMode[mode.id] ?? 'none');
+                          const nextMode = isSelected ? null : mode.id;
+                          setAttackModeId(nextMode);
+                          if (nextMode) {
+                            setAttackArtId(
+                              attackArtByMode[nextMode] ??
+                                selectedAttackCard?.attackArt ??
+                                'element'
+                            );
+                          }
                         }}
                         className={`w-full px-3 py-2.5 rounded-lg border flex items-center gap-2.5 cursor-pointer transition-all text-left ${
                           isSelected
@@ -2543,22 +2539,27 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                     </>
                   ) : (
                     <span className="text-[#8a7d6a]">
-                      No attack mode chosen yet — pick a mode.
+                      Optional: pick a default wheel mode, or choose any Attack Art directly in step 3.
                     </span>
                   )}
                 </div>
               </section>
 
-              {/* ============ 3. CHOOSE VISUAL ARTWORK ============ */}
+              {/* ============ 3. ALL ATTACK ARTS GALLERY ============ */}
               <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
-                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-                  3. CHOOSE VISUAL ARTWORK
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                    3. ATTACK ART GALLERY
+                  </h3>
+                  <span className="text-[10px] font-display font-bold tracking-wider text-amber-300/90">
+                    {ATTACK_ART_OPTIONS.length} ARTS
+                  </span>
+                </div>
 
                 {selectedAttackCard ? (
                   <>
-                    {/* The single card chosen in step 1, wearing the active visual */}
-                    <div id="attack-visual-preview" className="flex justify-center py-2.5 scroll-mt-24">
+                    {/* Active attack card preview + quick Play Preview trigger */}
+                    <div id="attack-visual-preview" className="flex items-center justify-center gap-4 py-1.5 scroll-mt-24">
                       <div className="relative inline-flex">
                         <GameCard
                           card={selectedAttackCard}
@@ -2567,108 +2568,162 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                           compact
                           enableTilt={false}
                         />
-                        {(showAttackAura || attackPreviewing) && activeAttackAura && (
-                          <React.Fragment key={attackPreviewToken}>
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute -inset-2.5 rounded-[28px] border-2 animate-pulse"
-                              style={{
-                                borderColor: activeAttackAura.ring,
-                                boxShadow: activeAttackAura.glow,
-                              }}
-                            />
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute inset-0 rounded-[20px] mix-blend-screen animate-pulse"
-                              style={{ background: activeAttackAura.wash }}
-                            />
-                          </React.Fragment>
-                        )}
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-2 rounded-[26px] border-2"
+                          style={{
+                            borderColor: resolvedAttackPreview.beamColor,
+                            boxShadow: `0 0 20px ${resolvedAttackPreview.beamColor}99, inset 0 0 18px ${resolvedAttackPreview.beamSecondary}55`,
+                          }}
+                        />
                       </div>
                     </div>
 
-                    {/* Name of the visual currently painted on the card */}
-                    <div className="text-center font-display text-[11px] font-bold tracking-wider text-[#f3cf88]">
-                      {!activeAttackMode
-                        ? 'PICK AN ATTACK MODE IN STEP 2'
-                        : `${activeAttackArt?.label ?? 'NO VISUAL ARTWORK'}${attackPreviewing ? ' · PREVIEW' : ''}`}
+                    <div className="text-center">
+                      <div
+                        className="font-display text-[11px] font-bold tracking-wider"
+                        style={{ color: resolvedAttackPreview.beamColor }}
+                      >
+                        {activeAttackArtOption.label}
+                      </div>
+                      <p className="text-[10px] text-[#b5a58d] mt-0.5">
+                        {activeAttackArtOption.subtitle}
+                      </p>
                     </div>
 
-                    {/* Artwork swatches — the set belongs to the attack mode chosen in step 2 */}
-                    {activeAttackMode ? (
-                    <div className="flex flex-wrap justify-center gap-3 pt-1">
-                      {attackArtOptions.map((option) => {
+                    {/* All collected attack beam & VFX arts in the game */}
+                    <div className="grid grid-cols-3 gap-2 max-h-[300px] overflow-y-auto pr-1 pt-1">
+                      {ATTACK_ART_OPTIONS.map((option: AttackArtOption) => {
                         const isActive = attackArtId === option.id;
+                        const visual = attackArtSpec(option.id, selectedAttackCard.element);
                         return (
-                          <div
+                          <button
                             key={option.id}
-                            className="flex flex-col items-center gap-1.5"
+                            type="button"
+                            aria-pressed={isActive}
+                            aria-label={`Select ${option.label} attack art`}
+                            onClick={() => {
+                              soundEngine.playClick();
+                              setAttackArtId(option.id);
+                              if (attackModeId) {
+                                setAttackArtByMode((prev) => ({
+                                  ...prev,
+                                  [attackModeId]: option.id,
+                                }));
+                              }
+                            }}
+                            className={`group relative rounded-lg p-1.5 border text-left cursor-pointer transition-all flex flex-col items-center gap-1 ${
+                              isActive
+                                ? 'border-amber-300 bg-[#2b2013] shadow-[0_0_14px_rgba(253,224,71,0.45)]'
+                                : 'border-[#4e3d28] bg-[#15110d] hover:border-amber-400/70'
+                            }`}
                           >
-                            <button
-                              type="button"
-                              aria-pressed={isActive}
-                              aria-label={`Toggle ${option.label} visual artwork`}
-                              onClick={() => {
-                                soundEngine.playClick();
-                                // Picking an active swatch clears it back to NO VISUAL ARTWORK.
-                                const next =
-                                  isActive && option.id !== 'none' ? 'none' : option.id;
-                                setAttackArtId(next);
-                                // Remember it for this attack mode so a mode switch can bring it back.
-                                if (attackModeId) {
-                                  setAttackArtByMode((prev) => ({ ...prev, [attackModeId]: next }));
-                                }
-                              }}
-                              className={`relative w-[78px] h-[64px] rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
-                                isActive
-                                  ? 'border-amber-300 shadow-[0_0_16px_rgba(253,224,71,0.65)]'
-                                  : 'border-[#5b472f] hover:border-amber-400/70'
-                              }`}
+                            <div
+                              className="relative w-full h-[52px] rounded overflow-hidden border border-black/60"
+                              style={{ background: option.gradient }}
                             >
-                              <span
-                                className="absolute inset-0"
-                                style={{ background: option.gradient }}
-                              />
-                              <span className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-white/10" />
-                              {option.id === 'none' && (
-                                <span
-                                  aria-hidden="true"
-                                  className="absolute inset-0 flex items-center justify-center"
-                                >
-                                  <span className="block w-[64%] h-[2px] rotate-[-32deg] bg-[#7c613d]" />
-                                </span>
-                              )}
+                              {/* Miniature curved beam / lightning / shockwave preview matching combat */}
+                              <svg viewBox="0 0 80 52" className="w-full h-full">
+                                <circle
+                                  cx="20"
+                                  cy="38"
+                                  r="10"
+                                  fill="none"
+                                  stroke={visual.beamColor}
+                                  strokeWidth="1.6"
+                                  opacity="0.75"
+                                />
+                                <circle
+                                  cx="20"
+                                  cy="38"
+                                  r="2.5"
+                                  fill={visual.beamSecondary}
+                                  opacity="0.9"
+                                />
+                                {visual.vfxType === 'lightning' ? (
+                                  <>
+                                    <polyline
+                                      points="20,38 33,24 41,28 53,13 64,14"
+                                      fill="none"
+                                      stroke={visual.beamColor}
+                                      strokeWidth="5"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      opacity="0.55"
+                                    />
+                                    <polyline
+                                      points="20,38 33,24 41,28 53,13 64,14"
+                                      fill="none"
+                                      stroke="#ffffff"
+                                      strokeWidth="1.8"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                    />
+                                  </>
+                                ) : (
+                                  <>
+                                    <path
+                                      d="M 20 38 Q 34 12 63 14"
+                                      fill="none"
+                                      stroke={visual.beamColor}
+                                      strokeWidth="6.5"
+                                      strokeLinecap="round"
+                                      opacity="0.55"
+                                    />
+                                    <path
+                                      d="M 20 38 Q 34 12 63 14"
+                                      fill="none"
+                                      stroke={visual.beamSecondary}
+                                      strokeWidth="2.4"
+                                      strokeLinecap="round"
+                                    />
+                                    <circle cx="63" cy="14" r="4" fill={visual.beamSecondary} />
+                                  </>
+                                )}
+                                <circle cx="31" cy="25" r="1.4" fill={visual.beamColor} opacity="0.85" />
+                                <circle cx="42" cy="18" r="1.6" fill={visual.beamSecondary} opacity="0.9" />
+                                <circle cx="52" cy="15" r="1.3" fill={visual.beamColor} opacity="0.85" />
+                                {(visual.vfxType === 'slash' || visual.vfxType === 'blood') && (
+                                  <path
+                                    d="M 55 8 Q 64 14 70 22 M 55 21 Q 63 14 70 9"
+                                    fill="none"
+                                    stroke={visual.beamSecondary}
+                                    strokeWidth="1.6"
+                                    strokeLinecap="round"
+                                  />
+                                )}
+                                {visual.vfxType === 'void' && (
+                                  <circle
+                                    cx="63"
+                                    cy="14"
+                                    r="8"
+                                    fill="none"
+                                    stroke={visual.beamColor}
+                                    strokeWidth="1.6"
+                                    strokeDasharray="4 3"
+                                  />
+                                )}
+                              </svg>
                               {isActive && (
                                 <span
                                   aria-hidden="true"
-                                  className="absolute top-1 right-1 w-4 h-4 rounded-full bg-amber-400 border border-amber-200 text-[#241a0c] flex items-center justify-center shadow-[0_2px_6px_rgba(0,0,0,0.7)]"
+                                  className="absolute top-1 right-1 w-4 h-4 rounded-full bg-amber-400 border border-amber-200 text-[#241a0c] flex items-center justify-center shadow"
                                 >
                                   <Check className="w-2.5 h-2.5" strokeWidth={4} />
                                 </span>
                               )}
-                            </button>
+                            </div>
                             <span
-                              className={`text-[9px] font-display font-bold tracking-wider text-center leading-tight ${
+                              className={`text-[9px] font-display font-bold tracking-wider text-center leading-tight line-clamp-2 ${
                                 isActive ? 'text-amber-200' : 'text-[#b5a58d]'
                               }`}
                             >
                               {option.label}
                             </span>
-                          </div>
+                          </button>
                         );
                       })}
                     </div>
-                    ) : (
-                      <div className="fantasy-inset rounded-lg py-6 px-3 text-center text-[11px] text-[#b8aa93]">
-                        Choose an attack mode in step 2 — each mode owns its own artwork.
-                      </div>
-                    )}
-
-                    <p className="text-[10px] text-[#8a7d6a] text-center leading-snug">
-                      {showAttackAura
-                        ? 'Painted on this card — pick NO VISUAL ARTWORK to clear it.'
-                        : 'Pick a swatch to paint it onto this card.'}
-                    </p>
                   </>
                 ) : (
                   <div className="fantasy-inset rounded-lg py-10 px-3 text-center text-[11px] text-[#b8aa93]">
@@ -2677,62 +2732,60 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                 )}
               </section>
 
-              {/* ============ 4. APPLY ATTACK MODE ============ */}
+              {/* ============ 4. PLAY PREVIEW & APPLY ============ */}
               <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3 min-h-[320px]">
                 <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-                  4. APPLY ATTACK MODE
+                  4. PLAY PREVIEW &amp; APPLY
                 </h3>
 
-                {/* Preview the aura on the panel 3 card for 2 seconds */}
+                <p className="text-[11px] text-[#b5a58d] leading-snug">
+                  Launch a live mini-battle scene showing how <strong className="text-amber-200">{selectedAttackCard?.name ?? 'this card'}</strong> strikes an enemy card with <strong className="text-amber-200">{activeAttackArtOption.label}</strong>.
+                </p>
+
+                {/* Open small battle preview window */}
                 <button
                   type="button"
                   onClick={handleAttackPlayPreview}
-                  className="w-full py-2 rounded-lg border border-[#5a442e] bg-[#181310] hover:border-amber-400/70 hover:bg-[#1d1712] font-display text-[11px] font-bold tracking-wider text-[#cfc2ab] cursor-pointer transition-colors inline-flex items-center justify-center gap-2"
+                  className="w-full py-2.5 rounded-lg border border-amber-400/60 bg-[#241a10] hover:border-amber-300 hover:bg-[#312314] font-display text-xs font-bold tracking-wider text-amber-100 cursor-pointer transition-colors inline-flex items-center justify-center gap-2 shadow-[0_0_14px_rgba(251,191,36,0.2)]"
                 >
-                  {attackPreviewing ? (
-                    <Square className="w-3.5 h-3.5 text-rose-300 fill-current" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
-                  )}
-                  {attackPreviewing ? 'STOP PREVIEW' : 'PLAY VISUAL PREVIEW'}
+                  <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
+                  PLAY PREVIEW
                 </button>
 
-                {/* Commit the attack mode onto the card chosen in step 1 */}
+                {/* Commit the attack art/mode onto the card chosen in step 1 */}
                 <button
                   type="button"
                   onClick={handleAttackApply}
                   className="w-full btn-bronze-gold py-2.5 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer mt-auto"
                 >
-                  APPLY ATTACK MODE TO CARD
+                  APPLY ATTACK ART TO CARD
                 </button>
 
                 {/* Recipe summary + apply confirmation / validation */}
                 <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a] space-y-1">
                   <div>
-                    {selectedAttackCard && activeAttackMode && activeAttackArt ? (
+                    {selectedAttackCard ? (
                       <>
-                        <strong className="text-amber-200">{activeAttackMode.label}</strong>
-                        {' · '}
-                        {activeAttackArt.label}
+                        <strong className="text-amber-200">{activeAttackArtOption.label}</strong>
+                        {activeAttackMode ? ` · ${activeAttackMode.label}` : ''}
                       </>
                     ) : (
                       <span className="text-[#8a7d6a]">
-                        Finish steps 1–3 to build the recipe.
+                        Select a card in step 1 first.
                       </span>
                     )}
                   </div>
 
-                  {/* Each card keeps its own saved setup — this confirms the write landed */}
-                  {selectedAttackCard && activeAttackMode && (
+                  {selectedAttackCard && (
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      {selectedAttackCard.attackMode === activeAttackMode.id ? (
+                      {attackSavedOnCard ? (
                         <>
                           <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-400/40 px-1.5 py-0.5 text-[10px] font-display font-bold tracking-wider text-emerald-300">
                             <Check className="w-2.5 h-2.5" strokeWidth={4} />
                             SAVED ON THIS CARD
                           </span>
                           <span className="text-[10px] text-[#8a7d6a]">
-                            {selectedAttackCard.name} uses this attack mode by default.
+                            {selectedAttackCard.name} fires this attack art in battle.
                           </span>
                         </>
                       ) : (
@@ -3051,6 +3104,17 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {attackPreviewModalOpen && selectedAttackCard && (
+        <AttackPreviewModal
+          attackerCard={selectedAttackCard}
+          enemyCards={cards}
+          attackArtId={attackArtId}
+          attackModeLabel={activeAttackMode?.label ?? null}
+          cachedArtMap={cachedArtMap}
+          onClose={() => setAttackPreviewModalOpen(false)}
+        />
       )}
 
       {/* Hover preview for the Effect Triggers card picker */}

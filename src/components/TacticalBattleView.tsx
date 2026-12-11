@@ -25,6 +25,7 @@ import {
 import { getExplainBannerText, stepScrollWheelIndex } from '../game/cardLogic';
 import { effectAuraForMode, effectDurationForMode } from '../game/effectVisuals';
 import { summonArtColors } from '../game/summonVisuals';
+import { cardAttackVisualSpec } from '../game/attackVisuals';
 import {
   BASE_MONSTER_WIDTH,
   BASE_HERO_WIDTH,
@@ -701,7 +702,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             }, summonGrowLifetimeMs);
             const pos = getSlotCenter('enemy', pending.slot);
             vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
-            sumRes.events.forEach((ev) => playHitVfx(ev, pending.card.element));
+            sumRes.events.forEach((ev) => playHitVfx(ev, pending.card));
             setCombatLog(`Enemy summoned ${pending.card.name} to Slot ${pending.slot + 1}!`);
             // Sequential draws from on-summon effect (e.g. ABYSSAL ORACLE).
             const intended = sumRes.intendedDraw;
@@ -995,30 +996,39 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 };
   };
 
-  const playHitVfx = useCallback((ev: GridCombatHitEvent, cardElement: CardData['element']) => {
+  const playHitVfx = useCallback((ev: GridCombatHitEvent, cardOrElement: CardData | CardData['element']) => {
     const targetSide = ev.heal ? ev.side : ev.side === 'player' ? 'enemy' : 'player';
     const fromPos = getSlotCenter(ev.side, ev.fromSlot);
     const toPos = getSlotCenter(targetSide, ev.toSlot);
 
-    const vfxType = mapElementToVfx(cardElement);
+    const cardObj = typeof cardOrElement === 'string' ? null : cardFromLibrary(cardOrElement);
+    const cardElement = typeof cardOrElement === 'string' ? cardOrElement : cardObj!.element;
+    const attackSpec = cardObj ? cardAttackVisualSpec(cardObj) : null;
+    const vfxType = attackSpec ? attackSpec.vfxType : mapElementToVfx(cardElement);
+    const beamColor = attackSpec ? attackSpec.beamColor : ev.color;
+    const beamSecondary = attackSpec ? attackSpec.beamSecondary : ev.secondary;
+    const spawnSkulls =
+      (attackSpec ? attackSpec.spawnSkulls : cardElement === 'DARK' || cardElement === 'POISON / DARK') ||
+      ev.ko;
+
     soundEngine.playAbility(vfxType, ev.ko);
 
     setAttackingSlot({ side: ev.side, slot: ev.fromSlot });
     scheduleTimeout(() => setAttackingSlot(null), 360);
 
-    vfxRef.current?.spawnShockwave(fromPos.x, fromPos.y, ev.color);
+    vfxRef.current?.spawnShockwave(fromPos.x, fromPos.y, beamColor);
     vfxRef.current?.triggerBeam({
       fromX: fromPos.x,
       fromY: fromPos.y,
       toX: toPos.x,
       toY: toPos.y,
-      beamColor: ev.color,
-      beamSecondary: ev.secondary,
+      beamColor,
+      beamSecondary,
       vfxType,
       damageText: ev.damage > 0 ? `-${ev.damage}` : undefined,
       healText: ev.heal ? `+${ev.heal}` : undefined,
-      isCrit: ev.ko,
-      spawnSkulls: cardElement === 'DARK' || cardElement === 'POISON / DARK' || ev.ko,
+      isCrit: ev.ko || Boolean(attackSpec?.isCrit),
+      spawnSkulls,
     });
 
     if (ev.damage > 0) {
@@ -1027,7 +1037,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       scheduleTimeout(() => setHitSlot(null), 320);
       scheduleTimeout(() => setArenaShake(false), 300);
     }
-  }, []);
+  }, [allCards]);
 
   const toggleEffectKey = (key: string) => {
     setEffectOpenKeys((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -1210,7 +1220,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     scheduleTimeout(() => {
       const pos = getSlotCenter('player', slotIndex);
       vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
-      res.events.forEach((ev) => playHitVfx(ev, card.element));
+      res.events.forEach((ev) => playHitVfx(ev, card));
     }, 60);
 
     if (res.events.length > 0) {
@@ -1363,7 +1373,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setGrid(res.nextState);
     setSelectedAttackerSlot(null);
     setDragSource(null);
-    playHitVfx(res.event, attacker.card.element);
+    playHitVfx(res.event, attacker.card);
     setCombatLog(
       `${attacker.card.name} struck for ${res.event.damage} damage${res.event.ko ? ' (KO!)' : ''}!`
     );
@@ -1585,7 +1595,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
       const updated = atkRes.nextState;
       setGrid(updated);
-      playHitVfx(atkRes.event, atkUnit.card.element);
+      playHitVfx(atkRes.event, atkUnit.card);
       setCombatLog(
         `${atkUnit.card.name} dealt ${atkRes.event.damage} damage${atkRes.event.ko ? ' (KO!)' : ''}!`
       );

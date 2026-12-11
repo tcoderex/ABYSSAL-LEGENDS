@@ -162,7 +162,14 @@ function buildLightningBolt(
   return [...left.slice(0, -1), ...right];
 }
 
-export const BattleVfxCanvas = forwardRef<BattleVfxHandle>((_, ref) => {
+export interface BattleVfxCanvasProps {
+  /** When true, sizes and positions inside its parent container instead of fixed viewport. */
+  contained?: boolean;
+  className?: string;
+}
+
+export const BattleVfxCanvas = forwardRef<BattleVfxHandle, BattleVfxCanvasProps>(
+  ({ contained = false, className }, ref) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const chargesRef = useRef<ChargeRing[]>([]);
   const beamsRef = useRef<ActiveBeam[]>([]);
@@ -431,19 +438,36 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle>((_, ref) => {
 
     let animId = 0;
     let running = false;
-    let width = window.innerWidth;
-    let height = window.innerHeight;
+    let width = contained ? canvas.parentElement?.clientWidth || 480 : window.innerWidth;
+    let height = contained ? canvas.parentElement?.clientHeight || 380 : window.innerHeight;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+      const nextWidth = contained ? canvas.parentElement?.clientWidth || 480 : window.innerWidth;
+      const nextHeight = contained ? canvas.parentElement?.clientHeight || 380 : window.innerHeight;
+      if (
+        nextWidth === width &&
+        nextHeight === height &&
+        canvas.width === Math.max(1, Math.floor(nextWidth * dpr)) &&
+        canvas.height === Math.max(1, Math.floor(nextHeight * dpr))
+      ) {
+        return;
+      }
+      width = nextWidth;
+      height = nextHeight;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
     window.addEventListener('resize', resize);
+    const ro =
+      contained && canvas.parentElement && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => resize())
+        : null;
+    if (ro && canvas.parentElement) {
+      ro.observe(canvas.parentElement);
+    }
 
     let lastTime = performance.now();
 
@@ -994,14 +1018,20 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle>((_, ref) => {
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', resize);
+      ro?.disconnect();
     };
-  }, []);
+  }, [contained]);
 
   return (
     <canvas
       ref={canvasRef}
-      data-testid="battle-vfx-canvas"
-      className="fixed inset-0 w-full h-full pointer-events-none z-40"
+      data-testid={contained ? 'attack-preview-vfx-canvas' : 'battle-vfx-canvas'}
+      className={
+        className ??
+        (contained
+          ? 'absolute inset-0 w-full h-full pointer-events-none z-30'
+          : 'fixed inset-0 w-full h-full pointer-events-none z-40')
+      }
     />
   );
 });
