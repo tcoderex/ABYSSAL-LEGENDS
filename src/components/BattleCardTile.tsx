@@ -103,6 +103,8 @@ interface BattleCardTileProps {
   scrollWheelAlignLeft?: boolean;
   onFieldWheelStep?: (dir: 1 | -1) => void;
   showHoverNameplate?: boolean;
+  /** Let the compact hand-card name plate wrap to two lines instead of truncating. */
+  namePlateWrap?: boolean;
 }
 
 export const BattleCardTile: React.FC<BattleCardTileProps> = ({
@@ -148,6 +150,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   scrollWheelAlignLeft = false,
   onFieldWheelStep,
   showHoverNameplate = false,
+  namePlateWrap = false,
 }) => {
   const localRef = useRef<HTMLDivElement | null>(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
@@ -843,7 +846,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           {/* Compact always-visible name plate for hand cards */}
           {!isOnField && (
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-1 pb-0.5 bg-gradient-to-t from-[#0b0d12]/85 to-transparent">
-              <div className="truncate text-center font-display text-[7px] sm:text-[8px] font-bold tracking-wide text-[#f3dfb6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+              <div
+                className={`${
+                  namePlateWrap ? 'line-clamp-2 break-words leading-[1.05]' : 'truncate'
+                } text-center font-display text-[7px] sm:text-[8px] font-bold tracking-wide text-[#f3dfb6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]`}
+              >
                 {card.name}
               </div>
             </div>

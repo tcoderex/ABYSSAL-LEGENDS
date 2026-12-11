@@ -1,16 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Check,
   Cog,
   Crosshair,
   Edit3,
-  Flame,
   Grid,
+  Heart,
   HelpCircle,
   Image as ImageIcon,
   Layers,
   Palette,
+  Play,
   RotateCcw,
   Search,
   Shield,
@@ -22,11 +24,20 @@ import {
   Upload,
   Zap,
 } from 'lucide-react';
-import type { CardData, ElementType, RarityTier } from '../types/game';
+import type {
+  CardData,
+  ElementType,
+  EffectModeId,
+  EffectTriggerRecipe,
+  EffectTriggerTiming,
+  RarityTier,
+  VisualArtId,
+} from '../types/game';
 import { GameCard } from './GameCard';
+import { BattleCardTile } from './BattleCardTile';
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
-import { PowerSocketIcon } from './PowerSocketIcon';
+import { ElementEmblem, PowerSocketIcon } from './PowerSocketIcon';
 import { soundEngine } from '../audio/soundEngine';
 
 interface CardsLibraryViewProps {
@@ -38,12 +49,78 @@ interface CardsLibraryViewProps {
   onAssignArtKey?: (targetKey: string, url: string) => Promise<void>;
   onBack: () => void;
   onDeleteCustomCard?: (cardId: string) => void;
+  /** Persists an edited card (used by APPLY EFFECT TO CARD). */
+  onUpdateCard?: (card: CardData) => void;
 }
 
 type MainCategory = 'general' | 'art-forge' | 'core-principles';
 type GeneralSubTab = 'tutorial' | 'all';
 type ArtForgeSubTab = 'arena-art' | 'effect-triggers' | 'attack-modes' | 'target-impacts';
 type CoreSubTab = 'trigger-abilities' | 'summoned-tokens' | 'combat-rules';
+
+const RARITY_OPTIONS: ('ALL' | RarityTier)[] = [
+  'ALL',
+  'COMMON',
+  'UNCOMMON',
+  'RARE',
+  'EPIC',
+  'LEGENDARY',
+];
+
+/** Compact filter chrome cloned from the Battle Deck Builder "manage cards" vault. */
+const FILTER_LABEL_CLASS =
+  'block text-[9px] font-display font-bold tracking-[0.14em] text-[#b8aa93] mb-1';
+const FILTER_INPUT_CLASS =
+  'bg-[#141110] border border-[#5b472f] rounded px-2 py-1.5 text-[11px] text-[#f3ead8] placeholder:text-[#7a6c58] focus:outline-none focus:border-amber-400/80';
+
+function elementChipLabel(element: ElementType): string {
+  switch (element) {
+    case 'POISON / DARK':
+      return 'Poison/Dark';
+    case 'LIGHTNING':
+      return 'Lightning';
+    default:
+      return element.charAt(0) + element.slice(1).toLowerCase();
+  }
+}
+
+/** Step 2 of the Effect Triggers forge — the five battlefield attack modes. */
+const EFFECT_MODES: {
+  id: EffectModeId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  iconClass: string;
+}[] = [
+  { id: 'strike', label: 'STRIKE MODE', icon: Sword, iconClass: 'text-rose-400' },
+  { id: 'heal', label: 'HEALING MODE', icon: Heart, iconClass: 'text-emerald-400' },
+  { id: 'shield', label: 'SHIELD MODE', icon: Shield, iconClass: 'text-sky-400' },
+  { id: 'lightning', label: 'LIGHTNING BLAST', icon: Zap, iconClass: 'text-sky-300' },
+  { id: 'curse', label: 'CURSE MODE', icon: Skull, iconClass: 'text-purple-400' },
+];
+
+/** Step 3 of the Effect Triggers forge — visual artwork overlays painted onto the chosen card. */
+const VISUAL_ART_OPTIONS: { id: VisualArtId; label: string; gradient: string }[] = [
+  {
+    id: 'life-fountain',
+    label: 'LIFE FOUNTAIN',
+    gradient:
+      'radial-gradient(circle at 50% 78%, rgba(224,247,255,0.92) 0%, rgba(224,247,255,0) 36%),' +
+      ' radial-gradient(ellipse at 50% 16%, #e0f7ff 0%, #7dd3fc 20%, #0ea5e9 50%, #075985 76%, #0c1e33 100%)',
+  },
+];
+
+/** Step 4 — snap points on the trigger-duration slider (0.5s … 3.0s, per the mockup). */
+const DURATION_STEPS = [500, 1000, 1500, 2000, 3000];
+const DEFAULT_DURATION_INDEX = 2; // 1.5s
+
+/** Step 4 — when the configured trigger fires in battle. */
+const TIMING_OPTIONS: { value: EffectTriggerTiming; label: string }[] = [
+  { value: 'on-summon', label: 'ON SUMMON' },
+  { value: 'turn-start', label: 'TURN START' },
+  { value: 'on-summon-turn-start', label: 'ON SUMMON / TURN START' },
+  { value: 'on-strike', label: 'ON STRIKE / DAMAGE' },
+  { value: 'deathrattle', label: 'ON DEATHRATTLE' },
+];
 
 const ARENA_ART_ASSETS = [
   {
@@ -164,6 +241,96 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
       return true;
     });
   }, [cards, rarityFilter, elementFilter, searchQuery]);
+
+  // ================= EFFECT TRIGGERS → 1. SELECT CARD =================
+  // Independent filter state so this panel never fights the "ALL CARDS" tab.
+  const [effectSearch, setEffectSearch] = useState('');
+  const [effectElement, setEffectElement] = useState<'ALL' | ElementType>('ALL');
+  const [effectRarity, setEffectRarity] = useState<'ALL' | RarityTier>('ALL');
+  const [effectPowerMin, setEffectPowerMin] = useState('0');
+  const [effectPowerMax, setEffectPowerMax] = useState('100');
+  const [effectAttackMin, setEffectAttackMin] = useState('0');
+  const [effectAttackMax, setEffectAttackMax] = useState('1000');
+  const [selectedEffectCardId, setSelectedEffectCardId] = useState<string | null>(
+    () => cards[0]?.id ?? null
+  );
+  const [effectModeId, setEffectModeId] = useState<EffectModeId | null>(null);
+  const [visualArtId, setVisualArtId] = useState<VisualArtId | null>(null);
+  const [effectInspect, setEffectInspect] = useState<{ card: CardData; rect: DOMRect } | null>(
+    null
+  );
+
+  const effectElements = useMemo(() => {
+    const seen: ElementType[] = [];
+    for (const c of cards) if (!seen.includes(c.element)) seen.push(c.element);
+    return seen;
+  }, [cards]);
+
+  const filteredEffectCards = useMemo(() => {
+    const q = effectSearch.trim().toLowerCase();
+    const pMin = Number(effectPowerMin) || 0;
+    const pMax = effectPowerMax === '' ? 100 : Number(effectPowerMax) || 100;
+    const aMin = Number(effectAttackMin) || 0;
+    const aMax = effectAttackMax === '' ? 1000 : Number(effectAttackMax) || 1000;
+    return cards.filter((c) => {
+      if (effectElement !== 'ALL' && c.element !== effectElement) return false;
+      if (effectRarity !== 'ALL' && c.rarity !== effectRarity) return false;
+      if (c.power < pMin || c.power > pMax) return false;
+      if (c.attack < aMin || c.attack > aMax) return false;
+      if (q && !`${c.name} ${c.effectText} ${c.element} ${c.rarity}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [
+    cards,
+    effectSearch,
+    effectElement,
+    effectRarity,
+    effectPowerMin,
+    effectPowerMax,
+    effectAttackMin,
+    effectAttackMax,
+  ]);
+
+  const selectedEffectCard = useMemo(
+    () => cards.find((c) => c.id === selectedEffectCardId) ?? null,
+    [cards, selectedEffectCardId]
+  );
+
+  const activeEffectMode = useMemo(
+    () => EFFECT_MODES.find((m) => m.id === effectModeId) ?? null,
+    [effectModeId]
+  );
+
+  const activeVisualArt = useMemo(
+    () => VISUAL_ART_OPTIONS.find((o) => o.id === visualArtId) ?? null,
+    [visualArtId]
+  );
+
+  const clearEffectFilters = () => {
+    soundEngine.playClick();
+    setEffectSearch('');
+    setEffectElement('ALL');
+    setEffectRarity('ALL');
+    setEffectPowerMin('0');
+    setEffectPowerMax('100');
+    setEffectAttackMin('0');
+    setEffectAttackMax('1000');
+  };
+
+  // Keep the hover preview on screen: prefer the right side, flip near the edge.
+  const inspectStyle = (rect: DOMRect) => {
+    const popW = 240;
+    const popH = 320;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    let left = rect.right + 14;
+    if (left + popW > vw - 10) left = rect.left - popW - 14;
+    if (left < 10) left = Math.max(10, Math.min(vw - popW - 10, rect.left));
+    const top = Math.max(10, Math.min(rect.top - 16, vh - popH - 10));
+    return { left, top };
+  };
 
   const handleRandomTutorialCard = () => {
     soundEngine.playClick();
@@ -851,42 +1018,420 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
         {mainCategory === 'art-forge' && artForgeSubTab === 'effect-triggers' && (
           <div className="space-y-6">
-            <div className="fantasy-panel rounded-xl p-6">
+            {/* Workflow banner */}
+            <div className="fantasy-panel rounded-xl p-5 sm:p-6">
               <h2 className="font-display text-xl font-bold tracking-wider text-[#f5d28c] mb-2">
-                EFFECT TRIGGERS &amp; STATUS CONDITIONS
+                EFFECT TRIGGERS - VISUAL FX &amp; DURATION FORGE
               </h2>
-              <p className="text-sm text-[#c8b99f] mb-6">
-                Cards inflict ongoing status effects and power triggers during tactical combat. Here is how each status operates:
+              <p className="text-sm text-[#c8b99f]">
+                Select a card, assign an effect, customize its visual art, and set the trigger
+                duration.
               </p>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                <div className="fantasy-inset rounded-lg p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-amber-400 font-display font-bold">
-                    <Flame className="w-5 h-5" />
-                    <span>BURN &amp; MAGMA</span>
-                  </div>
-                  <p className="text-xs text-[#d6c9b2] leading-relaxed">
-                    Deals ongoing fire damage at the start of the afflicted unit&apos;s turn and scales critical executioner abilities.
-                  </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-start">
+              {/* ============ 1. SELECT CARD ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  1. SELECT CARD
+                </h3>
+
+                {/* Search — cloned from the Battle Deck Builder vault */}
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#8a7d6a] pointer-events-none" />
+                  <input
+                    id="effect-trigger-card-search"
+                    type="text"
+                    value={effectSearch}
+                    onChange={(e) => setEffectSearch(e.target.value)}
+                    placeholder="Search Name, Effect, Stats..."
+                    aria-label="Search cards for effect trigger"
+                    className={`${FILTER_INPUT_CLASS} w-full pl-8`}
+                  />
                 </div>
-                <div className="fantasy-inset rounded-lg p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-purple-400 font-display font-bold">
-                    <Skull className="w-5 h-5" />
-                    <span>SKULL CURSE &amp; VOID</span>
+
+                {/* Element / type chips */}
+                <div>
+                  <span className={FILTER_LABEL_CLASS}>ELEMENT / TYPE:</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setEffectElement('ALL');
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider border cursor-pointer transition-colors ${
+                        effectElement === 'ALL'
+                          ? 'bg-amber-400/90 text-[#241a0c] border-amber-200'
+                          : 'bg-[#1d1813] text-[#cfc1a8] border-[#5b472f] hover:border-amber-400/70'
+                      }`}
+                    >
+                      All
+                    </button>
+                    {effectElements.map((el) => (
+                      <button
+                        key={el}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setEffectElement(el);
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider border cursor-pointer transition-colors inline-flex items-center gap-1 ${
+                          effectElement === el
+                            ? 'bg-amber-400/90 text-[#241a0c] border-amber-200'
+                            : 'bg-[#1d1813] text-[#cfc1a8] border-[#5b472f] hover:border-amber-400/70'
+                        }`}
+                      >
+                        <ElementEmblem element={el} className="w-3.5 h-3.5" />
+                        {elementChipLabel(el)}
+                      </button>
+                    ))}
                   </div>
-                  <p className="text-xs text-[#d6c9b2] leading-relaxed">
-                    Reduces enemy attack power by 25% and leeches health back to the caster whenever the cursed unit casts an ability.
-                  </p>
                 </div>
-                <div className="fantasy-inset rounded-lg p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-sky-400 font-display font-bold">
-                    <Zap className="w-5 h-5" />
-                    <span>HASTE &amp; OVERCHARGE</span>
+
+                {/* Rarity + power/attack ranges */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="col-span-2">
+                    <label
+                      className={FILTER_LABEL_CLASS}
+                      htmlFor="effect-trigger-rarity"
+                    >
+                      RARITY:
+                    </label>
+                    <select
+                      id="effect-trigger-rarity"
+                      value={effectRarity}
+                      onChange={(e) =>
+                        setEffectRarity(e.target.value as 'ALL' | RarityTier)
+                      }
+                      className={`${FILTER_INPUT_CLASS} w-full cursor-pointer`}
+                    >
+                      {RARITY_OPTIONS.map((r) => (
+                        <option key={r} value={r} className="bg-[#181412]">
+                          {r === 'ALL' ? 'All Rarities' : r.charAt(0) + r.slice(1).toLowerCase()}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <p className="text-xs text-[#d6c9b2] leading-relaxed">
-                    Boosts casting speed and overcharges abilities when the caster&apos;s power exceeds the defender&apos;s rating.
-                  </p>
+
+                  <div>
+                    <span className={FILTER_LABEL_CLASS}>POWER:</span>
+                    <div className="flex items-center gap-1 text-[10px] text-[#8a7d6a]">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={effectPowerMin}
+                        onChange={(e) => setEffectPowerMin(e.target.value)}
+                        aria-label="Minimum power"
+                        className={`${FILTER_INPUT_CLASS} w-12`}
+                      />
+                      <span>-</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={effectPowerMax}
+                        onChange={(e) => setEffectPowerMax(e.target.value)}
+                        aria-label="Maximum power"
+                        className={`${FILTER_INPUT_CLASS} w-12`}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className={FILTER_LABEL_CLASS}>ATTACK:</span>
+                    <div className="flex items-center gap-1 text-[10px] text-[#8a7d6a]">
+                      <input
+                        type="number"
+                        min={0}
+                        max={1000}
+                        step={10}
+                        value={effectAttackMin}
+                        onChange={(e) => setEffectAttackMin(e.target.value)}
+                        aria-label="Minimum attack"
+                        className={`${FILTER_INPUT_CLASS} w-14`}
+                      />
+                      <span>-</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={1000}
+                        step={10}
+                        value={effectAttackMax}
+                        onChange={(e) => setEffectAttackMax(e.target.value)}
+                        aria-label="Maximum attack"
+                        className={`${FILTER_INPUT_CLASS} w-14`}
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
+
+                {/* Result count + reset */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-display font-bold tracking-wider text-[#f3cf88] tabular-nums">
+                    {filteredEffectCards.length} / {cards.length} CARDS SHOWN
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearEffectFilters}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-[#8a7d6a] hover:text-rose-300 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    CLEAR
+                  </button>
+                </div>
+
+                {/* Scrollable card grid */}
+                <div className="max-h-[460px] overflow-y-auto overflow-x-auto pr-1 pb-1">
+                  {filteredEffectCards.length === 0 ? (
+                    <div className="fantasy-inset rounded-lg py-8 px-3 text-center text-[11px] text-[#b8aa93]">
+                      No cards match those filters.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] justify-items-center gap-x-1.5 gap-y-3 pt-2">
+                      {filteredEffectCards.map((card) => {
+                        const isSelected = selectedEffectCardId === card.id;
+                        return (
+                          <div key={card.id} className="relative flex justify-center">
+                            <BattleCardTile
+                              card={card}
+                              cachedArtMap={cachedArtMap}
+                              variant="hand"
+                              cardScale={0.64}
+                              namePlateWrap
+                              isSelected={isSelected}
+                              ariaLabel={`Select ${card.name} for an effect trigger (${card.power} power, ${card.attack} attack, ${card.health} health)`}
+                              onClick={() => {
+                                soundEngine.playClick();
+                                setSelectedEffectCardId(card.id);
+                              }}
+                              onHoverStart={(el) =>
+                                setEffectInspect({ card, rect: el.getBoundingClientRect() })
+                              }
+                              onHoverEnd={() => setEffectInspect(null)}
+                            />
+                            {isSelected && (
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute -top-1.5 -right-1 z-20 w-5 h-5 rounded-full bg-amber-400 border border-amber-200 text-[#241a0c] flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+                              >
+                                <Check className="w-3 h-3" strokeWidth={4} />
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Selection readout */}
+                <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a]">
+                  {selectedEffectCard ? (
+                    <>
+                      Selected:{' '}
+                      <strong className="text-amber-200">{selectedEffectCard.name}</strong>{' '}
+                      ({selectedEffectCard.rarity})
+                    </>
+                  ) : (
+                    <span className="text-[#8a7d6a]">
+                      No card selected yet — click one above.
+                    </span>
+                  )}
+                </div>
+              </section>
+
+              {/* ============ 2. CHOOSE EFFECT ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  2. CHOOSE EFFECT
+                </h3>
+
+                <div className="flex flex-col gap-2">
+                  {EFFECT_MODES.map((mode) => {
+                    const Icon = mode.icon;
+                    const isSelected = effectModeId === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setEffectModeId(mode.id);
+                        }}
+                        className={`w-full px-3 py-2.5 rounded-lg border flex items-center gap-2.5 cursor-pointer transition-all text-left ${
+                          isSelected
+                            ? 'bg-gradient-to-b from-[#4a3620] to-[#241a10] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.35)]'
+                            : 'bg-[#181310] border-[#5a442e] hover:border-[#8f6e43] hover:bg-[#1d1712]'
+                        }`}
+                      >
+                        <span
+                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 border ${
+                            isSelected
+                              ? 'bg-black/45 border-amber-400/50'
+                              : 'bg-black/35 border-[#4a3a26]'
+                          }`}
+                        >
+                          <Icon className={`w-4 h-4 ${mode.iconClass}`} />
+                        </span>
+                        <span
+                          className={`flex-1 font-display text-[11px] sm:text-xs font-bold tracking-wider ${
+                            isSelected ? 'text-amber-100' : 'text-[#cfc2ab]'
+                          }`}
+                        >
+                          {mode.label}
+                        </span>
+                        {isSelected && (
+                          <span
+                            aria-hidden="true"
+                            className="w-5 h-5 rounded-full bg-amber-400 border border-amber-200 text-[#241a0c] flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+                          >
+                            <Check className="w-3 h-3" strokeWidth={4} />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a] mt-auto">
+                  {activeEffectMode ? (
+                    <>
+                      Selected:{' '}
+                      <strong className="text-amber-200">{activeEffectMode.label}</strong>
+                    </>
+                  ) : (
+                    <span className="text-[#8a7d6a]">
+                      No effect chosen yet — pick a mode.
+                    </span>
+                  )}
+                </div>
+              </section>
+
+              {/* ============ 3. CHOOSE VISUAL ARTWORK ============ */}
+              <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3">
+                <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  3. CHOOSE VISUAL ARTWORK
+                </h3>
+
+                {selectedEffectCard ? (
+                  <>
+                    {/* The single card chosen in step 1, wearing the active visual */}
+                    <div className="flex justify-center py-2.5">
+                      <div className="relative inline-flex">
+                        <GameCard
+                          card={selectedEffectCard}
+                          cachedArtMap={cachedArtMap}
+                          socketLayout="none"
+                          compact
+                          enableTilt={false}
+                        />
+                        {activeVisualArt && (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -inset-2.5 rounded-[28px] border-2 border-sky-300/85 shadow-[0_0_26px_rgba(56,189,248,0.95),0_0_66px_rgba(14,165,233,0.55)] animate-pulse"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-[20px] mix-blend-screen animate-pulse"
+                              style={{
+                                background:
+                                  'radial-gradient(ellipse at 50% 116%, rgba(34,211,238,0.62) 0%, rgba(56,189,248,0.24) 46%, rgba(56,189,248,0) 74%)',
+                              }}
+                            />
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Name of the visual currently painted on the card */}
+                    <div className="text-center font-display text-[11px] font-bold tracking-wider text-[#f3cf88]">
+                      {activeVisualArt ? activeVisualArt.label : 'NO VISUAL ARTWORK YET'}
+                    </div>
+
+                    {/* Artwork swatches */}
+                    <div className="flex flex-wrap justify-center gap-3 pt-1">
+                      {VISUAL_ART_OPTIONS.map((option) => {
+                        const isActive = visualArtId === option.id;
+                        return (
+                          <div
+                            key={option.id}
+                            className="flex flex-col items-center gap-1.5"
+                          >
+                            <button
+                              type="button"
+                              aria-pressed={isActive}
+                              aria-label={`Toggle ${option.label} visual artwork`}
+                              onClick={() => {
+                                soundEngine.playClick();
+                                setVisualArtId(isActive ? null : option.id);
+                              }}
+                              className={`relative w-[78px] h-[64px] rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
+                                isActive
+                                  ? 'border-amber-300 shadow-[0_0_16px_rgba(253,224,71,0.65)]'
+                                  : 'border-[#5b472f] hover:border-amber-400/70'
+                              }`}
+                            >
+                              <span
+                                className="absolute inset-0"
+                                style={{ background: option.gradient }}
+                              />
+                              <span className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-white/10" />
+                              {isActive && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute top-1 right-1 w-4 h-4 rounded-full bg-amber-400 border border-amber-200 text-[#241a0c] flex items-center justify-center shadow-[0_2px_6px_rgba(0,0,0,0.7)]"
+                                >
+                                  <Check className="w-2.5 h-2.5" strokeWidth={4} />
+                                </span>
+                              )}
+                            </button>
+                            <span
+                              className={`text-[9px] font-display font-bold tracking-wider text-center leading-tight ${
+                                isActive ? 'text-amber-200' : 'text-[#b5a58d]'
+                              }`}
+                            >
+                              {option.label}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <p className="text-[10px] text-[#8a7d6a] text-center leading-snug">
+                      {activeVisualArt
+                        ? 'Click the swatch again to clear the visual.'
+                        : 'Pick a swatch to paint it onto the card.'}
+                    </p>
+                  </>
+                ) : (
+                  <div className="fantasy-inset rounded-lg py-10 px-3 text-center text-[11px] text-[#b8aa93]">
+                    Pick a card in step 1 first.
+                  </div>
+                )}
+              </section>
+
+              {/* ============ 4 — not built yet ============ */}
+              {[
+                { step: '4', title: 'TRIGGER DURATION & TIMING' },
+              ].map((s) => (
+                <section
+                  key={s.step}
+                  className="rounded-xl border border-[#5b472f] bg-[#141110] p-4 min-h-[320px] flex flex-col gap-3"
+                >
+                  <h3 className="font-display text-sm font-bold tracking-wider text-[#a99a82]">
+                    {s.step}. {s.title}
+                  </h3>
+                  <div className="flex-1 rounded-lg border border-dashed border-[#4a3a26] bg-[#0f0d0b] flex items-center justify-center px-4 text-center">
+                    <span className="text-[11px] text-[#8a7d6a] leading-relaxed">
+                      Coming next — step {s.step} lands here.
+                    </span>
+                  </div>
+                </section>
+              ))}
             </div>
           </div>
         )}
@@ -1207,6 +1752,24 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Hover preview for the Effect Triggers card picker */}
+      {effectInspect && (
+        <div
+          data-testid="effect-trigger-card-inspect"
+          className="fixed z-50 pointer-events-none drop-shadow-[0_18px_40px_rgba(0,0,0,0.95)]"
+          style={inspectStyle(effectInspect.rect)}
+        >
+          <GameCard
+            card={effectInspect.card}
+            cachedArtMap={cachedArtMap}
+            socketLayout="none"
+            enableTilt={false}
+            compact
+            effectOpen
+          />
         </div>
       )}
     </div>
