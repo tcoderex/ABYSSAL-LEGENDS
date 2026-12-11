@@ -41,6 +41,8 @@ import { GameCard } from './GameCard';
 import { BattleCardTile } from './BattleCardTile';
 import { EffectAuraOverlay } from './EffectAuraOverlay';
 import { AttackPreviewModal } from './AttackPreviewModal';
+import { EffectPreviewModal } from './EffectPreviewModal';
+import { SummonPreviewModal } from './SummonPreviewModal';
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
 import { ElementEmblem, PowerSocketIcon } from './PowerSocketIcon';
@@ -284,6 +286,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   const [applyNotice, setApplyNotice] = useState<string | null>(null);
   const [previewToken, setPreviewToken] = useState(0);
   const [previewing, setPreviewing] = useState(false);
+  const [effectPreviewModalOpen, setEffectPreviewModalOpen] = useState(false);
   const previewTimerRef = useRef<number | null>(null);
 
   /** `null` = infinite: the visual keeps playing instead of stopping on a timer. */
@@ -562,22 +565,15 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
    */
   const handleTogglePreview = () => {
     soundEngine.playClick();
-    if (previewTimerRef.current !== null) {
-      window.clearTimeout(previewTimerRef.current);
-      previewTimerRef.current = null;
-    }
-    if (previewing) {
-      setPreviewing(false);
+    if (!selectedEffectCard) {
+      setApplyNotice('Pick a card in step 1 first.');
       return;
     }
-    setPreviewToken((t) => t + 1);
-    setPreviewing(true);
-    if (durationMs !== null) {
-      previewTimerRef.current = window.setTimeout(() => setPreviewing(false), durationMs);
+    if (!activeEffectMode) {
+      setApplyNotice('Choose an effect in step 2 first.');
+      return;
     }
-    document
-      .getElementById('effect-visual-preview')
-      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setEffectPreviewModalOpen(true);
   };
 
   const handleApplyEffect = () => {
@@ -707,6 +703,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   );
   const [summonArtId, setSummonArtId] = useState<SummonArtId>('element');
   const [summonNotice, setSummonNotice] = useState<string | null>(null);
+  const [summonPreviewModalOpen, setSummonPreviewModalOpen] = useState(false);
 
   const filteredSummonCards = useMemo(() => {
     const q = summonSearch.trim().toLowerCase();
@@ -749,7 +746,14 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     setSummonNotice(null);
   }, [summonArtId]);
 
-  /** Writes the chosen summoning art onto the card picked in step 1. */
+  const handleSummonPlayPreview = () => {
+    soundEngine.playClick();
+    if (!selectedSummonCard) {
+      setSummonNotice('Pick a card in step 1 first.');
+      return;
+    }
+    setSummonPreviewModalOpen(true);
+  };
   const handleApplySummonArt = () => {
     soundEngine.playClick();
     if (!selectedSummonCard) {
@@ -2198,6 +2202,14 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                     <div className="mt-auto space-y-2 pt-2">
                       <button
                         type="button"
+                        onClick={handleSummonPlayPreview}
+                        className="w-full py-2.5 rounded-lg border border-amber-400/60 bg-[#241a10] hover:border-amber-300 hover:bg-[#312314] font-display text-xs font-bold tracking-wider text-amber-100 cursor-pointer transition-colors inline-flex items-center justify-center gap-2 shadow-[0_0_14px_rgba(251,191,36,0.2)]"
+                      >
+                        <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
+                        PLAY PREVIEW
+                      </button>
+                      <button
+                        type="button"
                         onClick={handleApplySummonArt}
                         className="w-full btn-bronze-gold py-2.5 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer"
                       >
@@ -3114,6 +3126,24 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
           attackModeLabel={activeAttackMode?.label ?? null}
           cachedArtMap={cachedArtMap}
           onClose={() => setAttackPreviewModalOpen(false)}
+        />
+      )}
+
+      {effectPreviewModalOpen && selectedEffectCard && activeEffectMode && (
+        <EffectPreviewModal
+          card={selectedEffectCard}
+          modeId={activeEffectMode.id}
+          cachedArtMap={cachedArtMap}
+          onClose={() => setEffectPreviewModalOpen(false)}
+        />
+      )}
+
+      {summonPreviewModalOpen && selectedSummonCard && (
+        <SummonPreviewModal
+          card={selectedSummonCard}
+          summonArtId={summonArtId}
+          cachedArtMap={cachedArtMap}
+          onClose={() => setSummonPreviewModalOpen(false)}
         />
       )}
 
