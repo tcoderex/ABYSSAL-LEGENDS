@@ -1762,7 +1762,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
 
       {/* Discreet Top-Right Return-To-Menu Edge Hot-Zone (auto-shows/hides on hover) */}
-      <div className="fixed top-0 right-0 w-12 h-16 z-50 flex flex-col items-end justify-start p-1.5 gap-1.5">
+      <div className="fixed top-0 right-0 w-12 z-50 flex flex-col items-end justify-start p-1.5 gap-1.5">
         <button
           type="button"
           tabIndex={-1}
@@ -1790,6 +1790,20 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           className="w-7 h-7 rounded-md flex items-center justify-center bg-[#1c1612]/90 border border-[#8a6a3e]/85 text-[#e7cf9e] opacity-25 md:opacity-15 hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 cursor-pointer shadow-lg"
         >
           <Settings className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            soundEngine.playClick();
+            resetMatch();
+          }}
+          aria-label="Restart Match"
+          title="Restart Match"
+          className="w-7 h-7 rounded-md flex items-center justify-center bg-[#1c1612]/90 border border-[#8a6a3e]/85 text-[#e7cf9e] opacity-25 md:opacity-15 hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 cursor-pointer shadow-lg"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
         </button>
       </div>
 

@@ -553,7 +553,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         />
 
         <div
-          className="relative w-full h-full rounded-t-[24px] sm:rounded-t-[26px] rounded-b-[11px] p-[3px] transition-transform duration-150 ease-out"
+          className="relative isolate w-full h-full rounded-t-[24px] sm:rounded-t-[26px] rounded-b-[11px] p-[3px] transition-transform duration-150 ease-out"
           style={{
             transform: card3DTransform,
             background: 'linear-gradient(165deg, #6b563c 0%, #241d17 50%, #443524 100%)',
@@ -722,9 +722,10 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
               {card.power}
             </span>
           </div>
+
+          {fieldEffectAura && <EffectAuraOverlay aura={fieldEffectAura} variant="board" />}
         </div>
 
-        {fieldEffectAura && <EffectAuraOverlay aura={fieldEffectAura} variant="board" />}
         {scrollWheelOpen && (
           <div
             aria-hidden="true"
@@ -776,7 +777,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         resetTilt();
         onHoverEnd?.();
       }}
-      className={`group/field relative rounded-[10px] p-[3.5px] select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
+      className={`group/field relative isolate rounded-[10px] p-[3.5px] select-none transition-transform duration-150 ease-out cursor-pointer ${animClass} ${
         isDragOrigin ? 'opacity-45 scale-95' : ''
       } ${
         isSelected

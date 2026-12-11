@@ -14,11 +14,11 @@ const overlayShape: Record<
   board: {
     art: 'rounded-t-[24px] sm:rounded-t-[26px] rounded-b-[11px]',
     wash: 'rounded-t-[24px] sm:rounded-t-[26px] rounded-b-[11px]',
-    ring: '-inset-1.5 rounded-[16px]',
+    ring: '-inset-1.5 rounded-t-[28px] sm:rounded-t-[30px] rounded-b-[15px]',
   },
   hero: {
-    art: 'rounded-[14px]',
-    wash: 'rounded-[14px]',
+    art: 'rounded-[10px]',
+    wash: 'rounded-[10px]',
     ring: '-inset-1.5 rounded-[14px]',
   },
   preview: {
