@@ -1391,6 +1391,159 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {/* Scroll wheel size and opacity beside field cards */}
+                <div className="pt-3 border-t border-[#4b3a26] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      SCROLL WHEEL TUNING
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playToggle(false);
+                        onUpdateSettings({
+                          ...settings,
+                          scrollWheelScale: 1.0,
+                          scrollWheelOpacity: 1.0,
+                        });
+                      }}
+                      className="px-2 py-1 rounded border border-[#6e563a] bg-[#2a2420] text-[10px] font-display font-bold tracking-wider text-[#d9ccb4] hover:border-[#8e6e43] cursor-pointer"
+                    >
+                      RESET
+                    </button>
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-[#a99a82]">
+                    Size and opacity of the effect wheel that opens when you scroll on a field card.
+                    It shows above every card, on the side that has room.
+                  </p>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                        WHEEL SIZE
+                      </span>
+                      <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                        {Math.round(settings.scrollWheelScale * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={1.8}
+                      step={0.1}
+                      value={settings.scrollWheelScale}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, scrollWheelScale: Number(e.target.value) })
+                      }
+                      aria-label="Scroll Wheel Size"
+                      className="fantasy-slider w-full cursor-pointer"
+                      style={{
+                        background: `linear-gradient(90deg, #e59a34 ${
+                          ((settings.scrollWheelScale - 0.6) / 1.2) * 100
+                        }%, #14100d ${((settings.scrollWheelScale - 0.6) / 1.2) * 100}%)`,
+                      }}
+                    />
+                    <div className="flex justify-between text-[10px] text-[#a99a82]">
+                      <span>60%</span>
+                      <span>180%</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                        WHEEL OPACITY
+                      </span>
+                      <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                        {Math.round(settings.scrollWheelOpacity * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.2}
+                      max={1}
+                      step={0.05}
+                      value={settings.scrollWheelOpacity}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, scrollWheelOpacity: Number(e.target.value) })
+                      }
+                      aria-label="Scroll Wheel Opacity"
+                      className="fantasy-slider w-full cursor-pointer"
+                      style={{
+                        background: `linear-gradient(90deg, #e59a34 ${
+                          ((settings.scrollWheelOpacity - 0.2) / 0.8) * 100
+                        }%, #14100d ${((settings.scrollWheelOpacity - 0.2) / 0.8) * 100}%)`,
+                      }}
+                    />
+                    <div className="flex justify-between text-[10px] text-[#a99a82]">
+                      <span>20%</span>
+                      <span>100%</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Which side the wheel opens on, set per board slot */}
+                <div className="pt-3 border-t border-[#4b3a26] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      WHEEL SIDE PER SLOT
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playToggle(false);
+                        onUpdateSettings({
+                          ...settings,
+                          scrollWheelSideBySlot: ['auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'],
+                        });
+                      }}
+                      className="px-2 py-1 rounded border border-[#6e563a] bg-[#2a2420] text-[10px] font-display font-bold tracking-wider text-[#d9ccb4] hover:border-[#8e6e43] cursor-pointer"
+                    >
+                      RESET
+                    </button>
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-[#a99a82]">
+                    Pick where the wheel opens for each board slot. AUTO uses the side that has room.
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    {Array.from({ length: 9 }).map((_, slotIndex) => {
+                      const side = settings.scrollWheelSideBySlot?.[slotIndex] ?? 'auto';
+                      return (
+                        <div key={slotIndex} className="flex items-center gap-1.5">
+                          <span className="w-10 shrink-0 text-[10px] font-display font-bold tracking-wide text-[#a99a82]">
+                            SLOT {slotIndex + 1}
+                          </span>
+                          <div className="flex-1 grid grid-cols-3 gap-0.5">
+                            {(['auto', 'left', 'right'] as const).map((option) => (
+                              <button
+                                key={option}
+                                type="button"
+                                aria-pressed={side === option}
+                                onClick={() => {
+                                  soundEngine.playClick();
+                                  const next: ('auto' | 'left' | 'right')[] = [
+                                    ...(settings.scrollWheelSideBySlot ?? []),
+                                  ];
+                                  next[slotIndex] = option;
+                                  onUpdateSettings({ ...settings, scrollWheelSideBySlot: next });
+                                }}
+                                className={`px-0.5 py-1 rounded border font-display text-[9px] font-bold tracking-wider cursor-pointer transition-colors ${
+                                  side === option
+                                    ? 'border-amber-300 bg-gradient-to-b from-[#4a3620] to-[#241a10] text-amber-100'
+                                    : 'border-[#5a442e] bg-[#181310] text-[#a99a82] hover:border-amber-400/70'
+                                }`}
+                              >
+                                {option === 'auto' ? 'AUTO' : option === 'left' ? 'LEFT' : 'RIGHT'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
           </OptionsSection>

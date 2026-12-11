@@ -663,6 +663,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   introTextRotateY: 0,
   introTextRotateZ: 0,
   scrollWheelDurationMs: 2000,
+  scrollWheelScale: 1.0,
+  scrollWheelOpacity: 1.0,
+  scrollWheelSideBySlot: ['auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'],
   explainTextStyle: 'hover-nameplate',
   explainTextFont: 'display',
   explainTextHoverEnabled: true,
@@ -742,6 +745,14 @@ export function sanitizeSettings(input: unknown): GameSettings {
       introTextRotateY: clampNumber(parsed.introTextRotateY ?? 0, -90, 90),
       introTextRotateZ: clampNumber(parsed.introTextRotateZ ?? 0, -180, 180),
       scrollWheelDurationMs: clampNumber(parsed.scrollWheelDurationMs ?? 2000, 500, 10000),
+      scrollWheelScale: Math.max(0.6, Math.min(1.8, parsed.scrollWheelScale ?? 1.0)),
+      scrollWheelOpacity: Math.max(0.2, Math.min(1.0, parsed.scrollWheelOpacity ?? 1.0)),
+      scrollWheelSideBySlot: Array.from({ length: 9 }, (_, i) => {
+        const rawSide = Array.isArray(parsed.scrollWheelSideBySlot)
+          ? parsed.scrollWheelSideBySlot[i]
+          : undefined;
+        return rawSide === 'left' || rawSide === 'right' ? rawSide : 'auto';
+      }),
       explainTextStyle:
         parsed.explainTextStyle === 'classic-bronze' ||
         parsed.explainTextStyle === 'runic-stone' ||

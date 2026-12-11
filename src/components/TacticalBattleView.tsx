@@ -1919,6 +1919,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   scrollWheelOpen={fieldWheel?.key === unit.uid}
                   scrollWheelIndex={fieldWheel?.key === unit.uid ? fieldWheel.index : 0}
                   scrollWheelAlignLeft={idx >= 6}
+                  scrollWheelSide={settings.scrollWheelSideBySlot?.[idx] ?? 'auto'}
                   onFieldWheelStep={(dir) => handleFieldCardWheelStep(unit.uid, dir)}
                   ariaLabel={`Enemy ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health`}
                 />
@@ -2100,6 +2101,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   scrollWheelOpen={fieldWheel?.key === unit.uid}
                   scrollWheelIndex={fieldWheel?.key === unit.uid ? fieldWheel.index : 0}
                   scrollWheelAlignLeft={idx >= 6}
+                  scrollWheelSide={settings.scrollWheelSideBySlot?.[idx] ?? 'auto'}
                   onFieldWheelStep={(dir) => handleFieldCardWheelStep(unit.uid, dir)}
                   ariaLabel={`Player ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health${
                     unit.hasAttacked ? ' (Acted)' : ' (Ready)'

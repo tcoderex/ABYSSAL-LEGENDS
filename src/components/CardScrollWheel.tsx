@@ -210,7 +210,9 @@ export const CardScrollWheel: React.FC<CardScrollWheelProps> = ({
       data-selected-mode={SCROLL_WHEEL_SLOTS[safeIndex].id}
       aria-hidden="true"
       style={{
-        transform: `translate3d(${alignLeft ? -anchorOffsetX : anchorOffsetX}px, ${anchorOffsetY}px, 88px) translateY(-50%)`,
+        transform: `translate3d(${alignLeft ? -anchorOffsetX : anchorOffsetX}px, ${anchorOffsetY}px, 88px) translateY(-50%) scale(var(--scroll-wheel-scale, 1))`,
+        opacity: 'var(--scroll-wheel-opacity, 1)' as unknown as number,
+        transformOrigin: alignLeft ? 'right center' : 'left center',
       }}
       className={`pointer-events-none absolute top-1/2 z-[85] select-none transition-transform duration-150 ${
         alignLeft ? 'right-[calc(100%+4px)]' : 'left-[calc(100%+4px)]'

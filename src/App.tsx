@@ -157,7 +157,16 @@ export default function App() {
     root.style.setProperty('--power-badge-scale', String(settings.powerBadgeScale));
     root.style.setProperty('--power-badge-offset-x', `${settings.powerBadgeOffsetX}px`);
     root.style.setProperty('--power-badge-offset-y', `${settings.powerBadgeOffsetY}px`);
-  }, [settings.powerBadgeScale, settings.powerBadgeOffsetX, settings.powerBadgeOffsetY]);
+    // The field scroll wheel follows its own size and opacity settings.
+    root.style.setProperty('--scroll-wheel-scale', String(settings.scrollWheelScale ?? 1));
+    root.style.setProperty('--scroll-wheel-opacity', String(settings.scrollWheelOpacity ?? 1));
+  }, [
+    settings.powerBadgeScale,
+    settings.powerBadgeOffsetX,
+    settings.powerBadgeOffsetY,
+    settings.scrollWheelScale,
+    settings.scrollWheelOpacity,
+  ]);
 
   const handleSaveCustomCard = (newCard: CardData) => {
     setCards((prev) => {

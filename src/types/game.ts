@@ -282,6 +282,15 @@ export interface GameSettings {
   introTextRotateZ: number;
   /** Duration (ms) the curved scroll wheel stays visible beside field cards after scrolling. Default 2000. */
   scrollWheelDurationMs: number;
+  /** Size multiplier for the scroll wheel beside field cards. Default 1.0. Range 0.6 to 1.8. */
+  scrollWheelScale: number;
+  /** Opacity of the scroll wheel beside field cards. Default 1.0. Range 0.2 to 1.0. */
+  scrollWheelOpacity: number;
+  /**
+   * Side of the card where the wheel opens, one entry per board slot (1-9).
+   * 'auto' uses the side that has room.
+   */
+  scrollWheelSideBySlot: ('auto' | 'left' | 'right')[];
   /** Visual frame and badge style for the top explain text banner. */
   explainTextStyle: 'hover-nameplate' | 'classic-bronze' | 'runic-stone' | 'minimal-onyx';
   /** Typographic font family for the top explain text banner. */

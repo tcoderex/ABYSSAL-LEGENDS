@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Heart, Sword } from 'lucide-react';
 import type { CardData, ElementType, RarityTier } from '../types/game';
 import { FantasyArt } from './FantasyArt';
@@ -102,6 +103,8 @@ interface BattleCardTileProps {
   scrollWheelOpen?: boolean;
   scrollWheelIndex?: number;
   scrollWheelAlignLeft?: boolean;
+  /** Side the wheel opens on for this card: auto (room), left or right. */
+  scrollWheelSide?: 'auto' | 'left' | 'right';
   onFieldWheelStep?: (dir: 1 | -1) => void;
   showHoverNameplate?: boolean;
   /** Let the compact hand-card name plate wrap to two lines instead of truncating. */
@@ -149,6 +152,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   scrollWheelOpen = false,
   scrollWheelIndex = 0,
   scrollWheelAlignLeft = false,
+  scrollWheelSide = 'auto',
   onFieldWheelStep,
   showHoverNameplate = false,
   namePlateWrap = false,
@@ -312,6 +316,41 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       ].id
     : null;
   const wheelEffectAura = effectAuraForMode(card, wheelModeId);
+
+  // The wheel is drawn in a portal over the page, so no card or row can cover it.
+  // Each card opens it on the side that has room, so it never runs off the screen.
+  const [wheelPortal, setWheelPortal] = useState<{ rect: DOMRect; alignLeft: boolean } | null>(
+    null
+  );
+  useLayoutEffect(() => {
+    if (!scrollWheelOpen) {
+      setWheelPortal(null);
+      return;
+    }
+    const el = localRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      const roomNeeded = 118;
+      let alignLeft = scrollWheelAlignLeft;
+      if (scrollWheelSide === 'left') {
+        alignLeft = true;
+      } else if (scrollWheelSide === 'right') {
+        alignLeft = false;
+      } else {
+        if (!alignLeft && window.innerWidth - rect.right < roomNeeded) alignLeft = true;
+        if (alignLeft && rect.left < roomNeeded) alignLeft = false;
+      }
+      setWheelPortal({ rect, alignLeft });
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [scrollWheelOpen, scrollWheelIndex, scrollWheelAlignLeft, scrollWheelSide]);
   // Gentle field hover zoom (~15%) — just enough to pop the card off the board.
   const effectiveScale = fieldHoverZoom
     ? 1.15
@@ -333,6 +372,36 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         fieldHoverZoom ? -6 : 0
       }px, ${fieldHoverZoom ? 22 : 16}px) scale(${effectiveScale})`
     : `perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(${isOnField ? 8 : 0}px)`;
+
+  // One portal for both card shapes: fixed over the page, above every card.
+  const wheelLayer =
+    scrollWheelOpen && wheelPortal && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'fixed',
+              left: `${wheelPortal.rect.left}px`,
+              top: `${wheelPortal.rect.top}px`,
+              width: `${wheelPortal.rect.width}px`,
+              height: `${wheelPortal.rect.height}px`,
+              pointerEvents: 'none',
+              zIndex: 9999,
+            }}
+          >
+            <CardScrollWheel
+              selectedIndex={scrollWheelIndex}
+              alignLeft={wheelPortal.alignLeft}
+              anchorOffsetX={
+                variant === 'board' ? Math.round(((effectiveScale - 1) * scaledWidth) / 2) : 0
+              }
+              anchorOffsetY={variant === 'board' && fieldHoverZoom ? -6 : 0}
+              compact={variant === 'board'}
+            />
+          </div>,
+          document.body
+        )
+      : null;
 
   const handlePointerDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -665,15 +734,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           </div>
         </div>
 
-        {scrollWheelOpen && (
-          <CardScrollWheel
-            selectedIndex={scrollWheelIndex}
-            alignLeft={scrollWheelAlignLeft}
-            anchorOffsetX={Math.round(((effectiveScale - 1) * scaledWidth) / 2)}
-            anchorOffsetY={fieldHoverZoom ? -6 : 0}
-            compact
-          />
-        )}
+        {wheelLayer}
       </div>
     );
   }
@@ -1004,14 +1065,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
 
 
-      {isOnField && scrollWheelOpen && (
-        <CardScrollWheel
-          selectedIndex={scrollWheelIndex}
-          alignLeft={scrollWheelAlignLeft}
-          anchorOffsetX={0}
-          anchorOffsetY={0}
-        />
-      )}
+      {wheelLayer}
 
       {/* Compact Hover Nameplate for Field & Hand */}
       {!scrollWheelOpen && showHoverNameplate && (
