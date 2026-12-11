@@ -18,6 +18,7 @@ import {
   pickEnemyAttackPair,
   pickEnemySummonSlot,
   resolveBoardUnitAttack,
+  resolveBoardUnitSupportAction,
   summonCardToSlot,
   type BattleGridState,
   type GridCombatHitEvent,
@@ -25,7 +26,7 @@ import {
 import { getExplainBannerText, stepScrollWheelIndex } from '../game/cardLogic';
 import { effectAuraForMode, effectDurationForMode } from '../game/effectVisuals';
 import { summonArtColors } from '../game/summonVisuals';
-import { cardAttackVisualSpec } from '../game/attackVisuals';
+import { resolveBattleModeActionVisual } from '../game/attackVisuals';
 import {
   BASE_MONSTER_WIDTH,
   BASE_HERO_WIDTH,
@@ -182,6 +183,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [activeFieldEffectModes, setActiveFieldEffectModes] = useState<
     Record<string, EffectModeId>
   >({});
+  const [unitWheelModes, setUnitWheelModes] = useState<Record<string, EffectModeId>>({});
   const fieldEffectTimersRef = useRef<Record<string, number>>({});
   // Remember the last effect selected for each field card. Reopening a wheel for
   // the same card continues from that effect instead of jumping back to Strike.
@@ -996,48 +998,71 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 };
   };
 
-  const playHitVfx = useCallback((ev: GridCombatHitEvent, cardOrElement: CardData | CardData['element']) => {
-    const targetSide = ev.heal ? ev.side : ev.side === 'player' ? 'enemy' : 'player';
-    const fromPos = getSlotCenter(ev.side, ev.fromSlot);
-    const toPos = getSlotCenter(targetSide, ev.toSlot);
+  const playHitVfx = useCallback(
+    (
+      ev: GridCombatHitEvent,
+      cardOrElement: CardData | CardData['element'],
+      modeOverride?: EffectModeId
+    ) => {
+      const isSupportEvent = Boolean(ev.heal && ev.damage === 0);
+      const targetSide = isSupportEvent ? ev.side : ev.side === 'player' ? 'enemy' : 'player';
+      const fromPos = getSlotCenter(ev.side, ev.fromSlot);
+      const toPos = getSlotCenter(targetSide, ev.toSlot);
 
-    const cardObj = typeof cardOrElement === 'string' ? null : cardFromLibrary(cardOrElement);
-    const cardElement = typeof cardOrElement === 'string' ? cardOrElement : cardObj!.element;
-    const attackSpec = cardObj ? cardAttackVisualSpec(cardObj) : null;
-    const vfxType = attackSpec ? attackSpec.vfxType : mapElementToVfx(cardElement);
-    const beamColor = attackSpec ? attackSpec.beamColor : ev.color;
-    const beamSecondary = attackSpec ? attackSpec.beamSecondary : ev.secondary;
-    const spawnSkulls =
-      (attackSpec ? attackSpec.spawnSkulls : cardElement === 'DARK' || cardElement === 'POISON / DARK') ||
-      ev.ko;
+      const cardObj = typeof cardOrElement === 'string' ? null : cardFromLibrary(cardOrElement);
+      const cardElement = typeof cardOrElement === 'string' ? cardOrElement : cardObj!.element;
+      const effectiveMode = modeOverride ?? ev.mode;
+      const attackSpec = cardObj ? resolveBattleModeActionVisual(cardObj, effectiveMode) : null;
+      const vfxType = attackSpec ? attackSpec.vfxType : mapElementToVfx(cardElement);
+      const beamColor = attackSpec ? attackSpec.beamColor : ev.color;
+      const beamSecondary = attackSpec ? attackSpec.beamSecondary : ev.secondary;
+      const spawnSkulls =
+        (attackSpec
+          ? attackSpec.spawnSkulls
+          : cardElement === 'DARK' || cardElement === 'POISON / DARK') || ev.ko;
 
-    soundEngine.playAbility(vfxType, ev.ko);
+      soundEngine.playAbility(vfxType, ev.ko || Boolean(attackSpec?.isCrit));
 
-    setAttackingSlot({ side: ev.side, slot: ev.fromSlot });
-    scheduleTimeout(() => setAttackingSlot(null), 360);
+      setAttackingSlot({ side: ev.side, slot: ev.fromSlot });
+      scheduleTimeout(() => setAttackingSlot(null), 360);
 
-    vfxRef.current?.spawnShockwave(fromPos.x, fromPos.y, beamColor);
-    vfxRef.current?.triggerBeam({
-      fromX: fromPos.x,
-      fromY: fromPos.y,
-      toX: toPos.x,
-      toY: toPos.y,
-      beamColor,
-      beamSecondary,
-      vfxType,
-      damageText: ev.damage > 0 ? `-${ev.damage}` : undefined,
-      healText: ev.heal ? `+${ev.heal}` : undefined,
-      isCrit: ev.ko || Boolean(attackSpec?.isCrit),
-      spawnSkulls,
-    });
+      vfxRef.current?.spawnShockwave(fromPos.x, fromPos.y, beamColor);
+      vfxRef.current?.triggerBeam({
+        fromX: fromPos.x,
+        fromY: fromPos.y,
+        toX: toPos.x,
+        toY: toPos.y,
+        beamColor,
+        beamSecondary,
+        vfxType,
+        damageText: ev.damage > 0 ? `-${ev.damage}` : undefined,
+        healText: ev.heal ? `+${ev.heal} HP` : undefined,
+        isCrit: ev.ko || Boolean(attackSpec?.isCrit),
+        spawnSkulls,
+      });
 
-    if (ev.damage > 0) {
-      setHitSlot({ side: targetSide, slot: ev.toSlot });
-      setArenaShake(true);
-      scheduleTimeout(() => setHitSlot(null), 320);
-      scheduleTimeout(() => setArenaShake(false), 300);
-    }
-  }, [allCards]);
+      if (ev.selfHeal && ev.selfHeal > 0) {
+        vfxRef.current?.spawnFloatingText(fromPos.x, fromPos.y - 26, `+${ev.selfHeal} HP`, '#4ade80', false);
+      } else if (ev.shieldAmount && ev.shieldAmount > 0) {
+        const shieldTarget = isSupportEvent ? toPos : fromPos;
+        vfxRef.current?.spawnFloatingText(
+          shieldTarget.x,
+          shieldTarget.y - 26,
+          `+${ev.shieldAmount} SHIELD`,
+          '#7dd3fc',
+          false
+        );
+      }
+
+      if (ev.damage > 0) {
+        setHitSlot({ side: targetSide, slot: ev.toSlot });
+        setArenaShake(true);
+        scheduleTimeout(() => setHitSlot(null), 320);
+        scheduleTimeout(() => setArenaShake(false), 300);
+      }
+    },
+    [allCards]
+  );
 
   const toggleEffectKey = (key: string) => {
     setEffectOpenKeys((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -1047,6 +1072,16 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
   const cardFromLibrary = (card: CardData) =>
     allCards.find((candidate) => candidate.id === card.id) ?? card;
+
+  const getUnitActiveMode = (cardKey: string, card: CardData): EffectModeId => {
+    const libCard = cardFromLibrary(card);
+    return (
+      unitWheelModes[cardKey] ??
+      libCard.attackMode ??
+      libCard.effectTrigger?.mode ??
+      'strike'
+    );
+  };
 
   const activateFieldEffect = (cardKey: string, card: CardData, mode: EffectModeId) => {
     const previousTimer = fieldEffectTimersRef.current[cardKey];
@@ -1093,15 +1128,20 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setFieldWheel(null);
       wheelHideTimerRef.current = null;
     }, durationMs);
-    const currentIndex = fieldWheelIndexByKeyRef.current[cardKey] ?? 0;
+    const libCard = cardFromLibrary(card);
+    const fallbackIdx = Math.max(
+      0,
+      SCROLL_WHEEL_SLOTS.findIndex(
+        (s) => s.id === (libCard.attackMode ?? libCard.effectTrigger?.mode ?? 'strike')
+      )
+    );
+    const currentIndex = fieldWheelIndexByKeyRef.current[cardKey] ?? fallbackIdx;
     const nextIndex = stepScrollWheelIndex(currentIndex, dir, SCROLL_WHEEL_SLOTS.length);
     fieldWheelIndexByKeyRef.current[cardKey] = nextIndex;
+    const chosenMode = SCROLL_WHEEL_SLOTS[nextIndex].id;
     setFieldWheel({ key: cardKey, index: nextIndex });
-    activateFieldEffect(
-      cardKey,
-      cardFromLibrary(card),
-      SCROLL_WHEEL_SLOTS[nextIndex].id
-    );
+    setUnitWheelModes((prev) => ({ ...prev, [cardKey]: chosenMode }));
+    activateFieldEffect(cardKey, libCard, chosenMode);
   };
 
   const resetMatch = () => {
@@ -1116,6 +1156,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     Object.values(fieldEffectTimersRef.current).forEach((id) => clearTimeout(id));
     fieldEffectTimersRef.current = {};
     setActiveFieldEffectModes({});
+    setUnitWheelModes({});
     setSummoningKeys({});
     setHoverCardExplain(null);
     closeHoverImmediately();
@@ -1367,20 +1408,52 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const executeBoardAttack = (attackerSlot: number, targetSlot: number) => {
     if (phase !== 'player' || isPaused || resultSnapshot) return;
     const attacker = grid.playerBoard[attackerSlot];
-    const res = resolveBoardUnitAttack(grid, 'player', attackerSlot, targetSlot);
-    if (!res.event || !attacker) return;
+    if (!attacker) return;
+    const libCard = cardFromLibrary(attacker.card);
+    const activeMode = getUnitActiveMode(attacker.uid, attacker.card);
+    const res = resolveBoardUnitAttack(grid, 'player', attackerSlot, targetSlot, activeMode);
+    if (!res.event) return;
+
+    // Trigger the configured Effect Trigger visual art for this unit's active mode on attack!
+    activateFieldEffect(attacker.uid, libCard, activeMode);
 
     setGrid(res.nextState);
     setSelectedAttackerSlot(null);
     setDragSource(null);
-    playHitVfx(res.event, attacker.card);
+    playHitVfx(res.event, libCard, activeMode);
+    const extraNote = res.event.selfHeal
+      ? ` · Healed +${res.event.selfHeal} HP!`
+      : res.event.shieldAmount
+      ? ` · Ward +${res.event.shieldAmount}`
+      : '';
     setCombatLog(
-      `${attacker.card.name} struck for ${res.event.damage} damage${res.event.ko ? ' (KO!)' : ''}!`
+      `${res.event.label} dealt ${res.event.damage} damage${res.event.ko ? ' (KO!)' : ''}${extraNote}`
     );
 
     scheduleTimeout(() => {
       finishIfEnded(res.nextState);
     }, 420);
+  };
+
+  const executeBoardSupportCast = (casterSlot: number, targetSlot: number, mode: 'heal' | 'shield') => {
+    if (phase !== 'player' || isPaused || resultSnapshot) return;
+    const caster = grid.playerBoard[casterSlot];
+    if (!caster) return;
+    const libCard = cardFromLibrary(caster.card);
+    const res = resolveBoardUnitSupportAction(grid, 'player', casterSlot, targetSlot, mode);
+    if (!res.event) return;
+
+    activateFieldEffect(caster.uid, libCard, mode);
+    setGrid(res.nextState);
+    setSelectedAttackerSlot(null);
+    setDragSource(null);
+    playHitVfx(res.event, libCard, mode);
+    const targetUnit = grid.playerBoard[targetSlot];
+    setCombatLog(
+      mode === 'shield'
+        ? `${caster.card.name} cast Shield Ward on ${targetUnit?.card.name ?? 'ally'} (+${res.event.heal ?? 0} HP)!`
+        : `${caster.card.name} healed ${targetUnit?.card.name ?? 'ally'} for +${res.event.heal ?? 0} HP!`
+    );
   };
 
   const handlePlayerBoardCardClick = (slotIndex: number) => {
@@ -1389,14 +1462,29 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const unit = grid.playerBoard[slotIndex];
     if (!unit) return;
     setSelectedHandIdx(null);
+
+    if (selectedAttackerSlot !== null && selectedAttackerSlot !== slotIndex) {
+      const selectedCaster = grid.playerBoard[selectedAttackerSlot];
+      if (selectedCaster && !selectedCaster.hasAttacked) {
+        const activeMode = getUnitActiveMode(selectedCaster.uid, selectedCaster.card);
+        if (activeMode === 'heal' || activeMode === 'shield') {
+          executeBoardSupportCast(selectedAttackerSlot, slotIndex, activeMode);
+          return;
+        }
+      }
+    }
+
     if (unit.hasAttacked) {
-      setCombatLog(`${unit.card.name} already attacked this turn — drag it to reposition.`);
+      setCombatLog(`${unit.card.name} already acted this turn — drag it to reposition.`);
       return;
     }
     soundEngine.playClick();
     setSelectedAttackerSlot((prev) => (prev === slotIndex ? null : slotIndex));
+    const activeMode = getUnitActiveMode(unit.uid, unit.card);
     setCombatLog(
-      `⚔ READY: ${unit.card.name} — now LEFT CLICK an Enemy card to strike!`
+      activeMode === 'heal' || activeMode === 'shield'
+        ? `✦ READY (${activeMode.toUpperCase()}): ${unit.card.name} — click an Ally to ${activeMode}, or Enemy to strike!`
+        : `⚔ READY (${activeMode.toUpperCase()}): ${unit.card.name} — now LEFT CLICK an Enemy card to trigger & strike!`
     );
   };
 
@@ -1675,17 +1763,26 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     phase === 'player' && grid.playerBoard.some((u) => u && !u.hasAttacked);
   const selectedAttackerUnit =
     selectedAttackerSlot !== null ? grid.playerBoard[selectedAttackerSlot] : null;
-  const getTargetColor = (card: CardData | undefined | null): 'red' | 'green' | 'blue' | 'purple' => {
-    if (!card) return 'red';
-    const sockets = card.sockets || [];
+  const getTargetColor = (
+    unit: { uid: string; card: CardData } | undefined | null
+  ): 'red' | 'green' | 'blue' | 'purple' => {
+    if (!unit) return 'red';
+    const mode = getUnitActiveMode(unit.uid, unit.card);
+    if (mode === 'heal') return 'green';
+    if (mode === 'shield' || mode === 'lightning') return 'blue';
+    if (mode === 'curse') return 'purple';
+    const sockets = unit.card.sockets || [];
     if (sockets.some((sid) => sid === 'poison' || sid === 'curse')) return 'purple';
     if (sockets.some((sid) => (POWER_SOCKETS[sid]?.healAmount ?? 0) > 0)) return 'green';
-    if (card.element === 'LIGHT' || card.element === 'EARTH') return 'green';
-    if (card.element === 'DARK' || card.element === 'POISON / DARK') return 'blue';
+    if (unit.card.element === 'LIGHT' || unit.card.element === 'EARTH') return 'green';
+    if (unit.card.element === 'DARK' || unit.card.element === 'POISON / DARK') return 'blue';
     return 'red';
   };
-  const selectedTargetColor = getTargetColor(selectedAttackerUnit?.card);
-  const selectedIsHealer = selectedTargetColor === 'green';
+  const selectedActiveMode = selectedAttackerUnit
+    ? getUnitActiveMode(selectedAttackerUnit.uid, selectedAttackerUnit.card)
+    : null;
+  const selectedTargetColor = getTargetColor(selectedAttackerUnit);
+  const selectedIsHealer = selectedActiveMode === 'heal' || selectedActiveMode === 'shield';
   const draggingBoardUnit =
     dragSource?.type === 'board' ? grid.playerBoard[dragSource.slot] : null;
   const canSummon =
@@ -1971,7 +2068,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   isCommander={unit.isCommander}
                   isValidTarget={
                     phase === 'player' &&
-                    !selectedIsHealer &&
                     (selectedAttackerSlot !== null ||
                       (Boolean(draggingBoardUnit) && !draggingBoardUnit?.hasAttacked))
                   }

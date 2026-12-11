@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RotateCcw, Sparkles, X } from 'lucide-react';
-import type { CardData, EffectModeId } from '../types/game';
+import type { CardData, EffectModeId, VisualArtId } from '../types/game';
 import { BattleCardTile } from './BattleCardTile';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
-import { effectAuraForMode, visualArtOptionsFor } from '../game/effectVisuals';
+import { effectAuraForMode, effectDurationForMode, visualArtOptionsFor } from '../game/effectVisuals';
 import { EffectAuraOverlay } from './EffectAuraOverlay';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
@@ -11,6 +11,10 @@ import { soundEngine } from '../audio/soundEngine';
 interface EffectPreviewModalProps {
   card: CardData;
   modeId: EffectModeId;
+  /** Optional unsaved visual art selection from Forge Step 3 so preview always reflects live edits. */
+  visualArtId?: VisualArtId;
+  /** Optional unsaved duration from Forge Step 4. */
+  durationMs?: number | null;
   cachedArtMap: Record<string, string>;
   onClose: () => void;
 }
@@ -18,6 +22,8 @@ interface EffectPreviewModalProps {
 export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   card,
   modeId,
+  visualArtId,
+  durationMs,
   cachedArtMap,
   onClose,
 }) => {
@@ -29,10 +35,24 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   const vfxRef = useRef<BattleVfxHandle | null>(null);
   const timersRef = useRef<number[]>([]);
 
-  const aura = effectAuraForMode(card, modeId);
   const modeOptions = visualArtOptionsFor(modeId);
-  const currentArt = card.effectArtByMode?.[modeId] || (card.effectTrigger?.mode === modeId ? card.effectTrigger.visualArt : 'none');
-  const option = modeOptions.find((o) => o.id === currentArt) || modeOptions[1] || modeOptions[0];
+  const savedArt =
+    card.effectArtByMode?.[modeId] ??
+    (card.effectTrigger?.mode === modeId ? card.effectTrigger.visualArt : 'none');
+  const currentArt: VisualArtId = visualArtId ?? savedArt ?? 'none';
+  const option =
+    modeOptions.find((o) => o.id === currentArt) ||
+    modeOptions.find((o) => o.id === 'none') ||
+    modeOptions[0];
+  const aura = option?.aura
+    ? { ...option.aura, art: option.gradient }
+    : visualArtId === undefined
+    ? effectAuraForMode(card, modeId)
+    : null;
+  const effectiveDuration =
+    durationMs !== undefined ? durationMs : effectDurationForMode(card, modeId);
+  const durationLabel =
+    effectiveDuration === null ? '∞ INFINITE' : `${Math.max(1, Math.round(effectiveDuration / 1000))}s`;
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -72,7 +92,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
 
       const secondary =
         modeId === 'heal'
-          ? '#e0f2fe'
+          ? '#86efac'
           : modeId === 'shield'
           ? '#e0f2fe'
           : modeId === 'lightning'
@@ -99,7 +119,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       if (modeId === 'curse') {
         vfxRef.current.triggerBeam({
           fromX: cx,
-          fromY: cy - 40,
+          fromY: cy - 46,
           toX: cx,
           toY: cy,
           beamColor: color,
@@ -109,9 +129,11 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           damageText: 'HEX -25% ATK',
         });
       } else if (modeId === 'heal') {
-        vfxRef.current.spawnFloatingText(cx, cy - 30, '+180 HEAL', '#4ade80', false);
+        vfxRef.current.spawnSummonPuff(cx, cy, '#38bdf8', '#86efac');
+        vfxRef.current.spawnFloatingText(cx, cy - 32, '+180 HEAL', '#4ade80', false);
       } else if (modeId === 'shield') {
-        vfxRef.current.spawnFloatingText(cx, cy - 30, '+180 SHIELD', '#7dd3fc', false);
+        vfxRef.current.spawnSummonPuff(cx, cy, '#60a5fa', '#e0f2fe');
+        vfxRef.current.spawnFloatingText(cx, cy - 32, '+180 SHIELD', '#7dd3fc', false);
       } else if (modeId === 'lightning') {
         vfxRef.current.triggerBeam({
           fromX: cx,
@@ -170,7 +192,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80"
       role="dialog"
       aria-modal="true"
-      aria-label={`Effect preview: ${option.label}`}
+      aria-label={`Effect preview: ${option?.label ?? modeId}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -189,8 +211,9 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-[#cbb89a] mt-0.5">
-              <strong className="text-amber-200">{card.name}</strong> wearing effect visual{' '}
-              <strong className="text-amber-300">{option.label}</strong>
+              <strong className="text-amber-200">{card.name}</strong> wearing{' '}
+              <strong className="text-amber-300">{option?.label ?? 'NO VISUAL ARTWORK'}</strong> ·{' '}
+              {durationLabel}
             </p>
           </div>
           <button
@@ -236,9 +259,9 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
               />
               {aura && (
                 <EffectAuraOverlay
-                  key={animTriggerToken}
+                  key={`${modeId}-${currentArt}-${animTriggerToken}`}
                   aura={aura}
-                  variant="preview"
+                  variant="board"
                 />
               )}
             </div>
@@ -250,7 +273,8 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
         {/* Footer */}
         <div className="flex items-center justify-between gap-3 mt-3">
           <span className="text-[11px] text-[#b5a58d]">
-            Visual Art: <strong className="text-amber-200">{option.label}</strong>
+            Visual Art: <strong className="text-amber-200">{option?.label ?? 'NO VISUAL ARTWORK'}</strong> ·{' '}
+            <span className="text-amber-300/90">{durationLabel}</span>
           </span>
           <div className="flex items-center gap-2">
             <button

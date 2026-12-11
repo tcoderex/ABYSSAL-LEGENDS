@@ -723,7 +723,13 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </span>
           </div>
 
-          {fieldEffectAura && <EffectAuraOverlay aura={fieldEffectAura} variant="board" />}
+          {fieldEffectAura && (
+            <EffectAuraOverlay
+              key={activeEffectMode ?? 'none'}
+              aura={fieldEffectAura}
+              variant="board"
+            />
+          )}
         </div>
 
         {scrollWheelOpen && (
@@ -1051,7 +1057,13 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
 
 
-      {fieldEffectAura && <EffectAuraOverlay aura={fieldEffectAura} variant="hero" />}
+      {fieldEffectAura && (
+        <EffectAuraOverlay
+          key={activeEffectMode ?? 'none'}
+          aura={fieldEffectAura}
+          variant="hero"
+        />
+      )}
       {scrollWheelOpen && (
         <div
           aria-hidden="true"

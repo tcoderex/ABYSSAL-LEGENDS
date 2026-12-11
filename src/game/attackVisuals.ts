@@ -292,6 +292,81 @@ export function cardAttackVisualSpec(
   return attackArtSpec(artId, card.element);
 }
 
+/**
+ * Resolves the combat beam/VFX visual when a field unit attacks or casts using a specific wheel mode.
+ * Always prefers an explicit Attack Art saved for that mode; otherwise gives each effect mode
+ * its own distinct visual (and aligns with the card's Effect Trigger art when configured).
+ */
+export function resolveBattleModeActionVisual(
+  card: Pick<
+    CardData,
+    'element' | 'attackArt' | 'attackArtByMode' | 'attackMode' | 'effectArtByMode' | 'effectTrigger'
+  >,
+  modeOverride?: EffectModeId | null
+): ResolvedAttackVisual {
+  const mode = modeOverride ?? card.attackMode ?? card.effectTrigger?.mode ?? 'strike';
+  const explicitForMode = card.attackArtByMode?.[mode];
+  if (explicitForMode && explicitForMode !== 'element') {
+    return attackArtSpec(explicitForMode, card.element);
+  }
+
+  const effectArt =
+    card.effectArtByMode?.[mode] ??
+    (card.effectTrigger?.mode === mode ? card.effectTrigger.visualArt : undefined);
+
+  switch (mode) {
+    case 'heal':
+      return {
+        id: 'element',
+        label: effectArt === 'life-fountain' ? 'LIFE FOUNTAIN' : 'HEALING MODE',
+        beamColor: '#38bdf8',
+        beamSecondary: '#86efac',
+        vfxType: 'shield',
+        spawnSkulls: false,
+        isCrit: false,
+      };
+    case 'shield':
+      return {
+        id: 'aegis-ward',
+        label: effectArt === 'aegis-dome' ? 'AEGIS DOME' : 'SHIELD MODE',
+        beamColor: '#60a5fa',
+        beamSecondary: '#fef9c3',
+        vfxType: 'shield',
+        spawnSkulls: false,
+        isCrit: false,
+      };
+    case 'lightning':
+      return {
+        id: 'storm-lightning',
+        label: effectArt === 'storm-bolt' ? 'STORM BOLT' : 'CHAIN LIGHTNING',
+        beamColor: '#facc15',
+        beamSecondary: '#e0f2fe',
+        vfxType: 'lightning',
+        spawnSkulls: false,
+        isCrit: true,
+      };
+    case 'curse':
+      return {
+        id: 'skull-curse',
+        label: effectArt === 'hex-bloom' ? 'HEX BLOOM' : 'CURSE MODE',
+        beamColor: '#c084fc',
+        beamSecondary: '#f3e8ff',
+        vfxType: 'skull',
+        spawnSkulls: true,
+        isCrit: false,
+      };
+    case 'strike':
+    default: {
+      if (!card.attackArt || card.attackArt === 'element') {
+        if (effectArt === 'ember-strike') {
+          return attackArtSpec('flame-slash', card.element);
+        }
+      }
+      return cardAttackVisualSpec(card, 'strike');
+    }
+  }
+}
+
 export function computePreviewHitDamage(
   attacker: Pick<CardData, 'attack' | 'element'>,
   defender: Pick<CardData, 'element'>,

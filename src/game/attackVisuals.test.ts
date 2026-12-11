@@ -5,6 +5,7 @@ import {
   attackArtSpec,
   cardAttackVisualSpec,
   computePreviewHitDamage,
+  resolveBattleModeActionVisual,
 } from './attackVisuals';
 import { SEED_CARDS } from '../data/seedCards';
 
@@ -51,6 +52,37 @@ test('cardAttackVisualSpec prefers per-mode art, then card attackArt, then eleme
   assert.equal(strikeSpec.id, 'crimson-slash');
   assert.equal(strikeSpec.vfxType, 'slash');
   assert.equal(strikeSpec.isCrit, true);
+});
+
+test('resolveBattleModeActionVisual produces distinct visuals per wheel mode and aligns with Effect Triggers', () => {
+  const shadowFiend = {
+    ...SEED_CARDS[0],
+    effectArtByMode: {
+      strike: 'ember-strike' as const,
+      heal: 'life-fountain' as const,
+      shield: 'aegis-dome' as const,
+      lightning: 'storm-bolt' as const,
+      curse: 'hex-bloom' as const,
+    },
+  };
+
+  const strikeSpec = resolveBattleModeActionVisual(shadowFiend, 'strike');
+  const healSpec = resolveBattleModeActionVisual(shadowFiend, 'heal');
+  const shieldSpec = resolveBattleModeActionVisual(shadowFiend, 'shield');
+  const lightningSpec = resolveBattleModeActionVisual(shadowFiend, 'lightning');
+  const curseSpec = resolveBattleModeActionVisual(shadowFiend, 'curse');
+
+  assert.equal(strikeSpec.id, 'flame-slash');
+  assert.equal(healSpec.label, 'LIFE FOUNTAIN');
+  assert.equal(healSpec.beamColor, '#38bdf8');
+  assert.equal(shieldSpec.label, 'AEGIS DOME');
+  assert.equal(shieldSpec.beamColor, '#60a5fa');
+  assert.equal(lightningSpec.label, 'STORM BOLT');
+  assert.equal(lightningSpec.isCrit, true);
+  assert.equal(curseSpec.label, 'HEX BLOOM');
+  assert.equal(curseSpec.spawnSkulls, true);
+  assert.notEqual(strikeSpec.beamColor, healSpec.beamColor);
+  assert.notEqual(healSpec.beamColor, curseSpec.beamColor);
 });
 
 test('computePreviewHitDamage calculates bounded tactical preview damage', () => {

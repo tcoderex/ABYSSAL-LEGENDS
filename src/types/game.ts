@@ -86,7 +86,10 @@ export type SummonArtId =
   | 'crimson-forge'
   | 'golden-halo'
   | 'frost-gate'
-  | 'void-storm';
+  | 'void-storm'
+  | 'earth-monolith'
+  | 'hero-smoke'
+  | 'blood-ritual';
 
 /**
  * Attack projectile / beam / VFX art picked in Attack Modes forge.

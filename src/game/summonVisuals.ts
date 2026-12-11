@@ -82,6 +82,30 @@ export const SUMMON_ART_OPTIONS: SummonArtOption[] = [
     gradient:
       'radial-gradient(circle at 50% 50%, #f5f3ff 0%, #8b5cf6 38%, #1e1b4b 76%, #07060f 100%)',
   },
+  {
+    id: 'earth-monolith',
+    label: 'EARTH MONOLITH',
+    color: '#d97706',
+    secondary: '#fde68a',
+    gradient:
+      'radial-gradient(circle at 50% 50%, #fffbeb 0%, #d97706 42%, #78350f 78%, #1c0f06 100%)',
+  },
+  {
+    id: 'hero-smoke',
+    label: 'ABYSSAL SMOKE',
+    color: '#f59e0b',
+    secondary: '#e2e8f0',
+    gradient:
+      'radial-gradient(circle at 50% 50%, #f8fafc 0%, #f59e0b 36%, #475569 72%, #0f172a 100%)',
+  },
+  {
+    id: 'blood-ritual',
+    label: 'BLOOD RITUAL',
+    color: '#ef4444',
+    secondary: '#fecdd3',
+    gradient:
+      'radial-gradient(circle at 50% 50%, #fff1f2 0%, #ef4444 40%, #7f1d1d 78%, #1a0507 100%)',
+  },
 ];
 
 /**

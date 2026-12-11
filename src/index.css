@@ -458,6 +458,60 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
   animation: summonSparkOut var(--dur, 760ms) ease-out var(--delay, 0ms) forwards;
 }
 
+@keyframes summonCardMaterialize {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.42);
+    filter: brightness(2.2) saturate(1.4);
+  }
+  38% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale(1.12);
+    filter: brightness(1.45) saturate(1.25);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 3px, 0) scale(0.96);
+    filter: brightness(1.08);
+  }
+  84% {
+    transform: translate3d(0, -2px, 0) scale(1.02);
+    filter: brightness(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-summon-materialize {
+  animation: summonCardMaterialize 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes summonCircleRing {
+  0% {
+    opacity: 0;
+    transform: scale(0.32);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  72% {
+    opacity: 0.92;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
+.summon-circle-ring {
+  animation: summonCircleRing 1080ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* ---- Card draw flight ---- */
 @keyframes drawBorderFlash {
   0%, 100% { filter: drop-shadow(0 0 0 rgba(250, 204, 21, 0)); }

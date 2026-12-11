@@ -1,6 +1,6 @@
 import { clampNumber, getElementalMultiplier } from './cardLogic';
-import { cardAttackVisualSpec } from './attackVisuals';
-import type { BattleBoardUnit, CardData } from '../types/game';
+import { resolveBattleModeActionVisual } from './attackVisuals';
+import type { BattleBoardUnit, CardData, EffectModeId } from '../types/game';
 
 export const GRID_SLOT_COUNT = 9;
 export const CENTER_SLOT_INDEX = 4; // Slot 5 of 1..9
@@ -29,6 +29,9 @@ export interface GridCombatHitEvent {
   toSlot: number;
   damage: number;
   heal?: number;
+  selfHeal?: number;
+  shieldAmount?: number;
+  mode?: EffectModeId;
   label: string;
   color: string;
   secondary: string;
@@ -393,7 +396,8 @@ export function resolveBoardUnitAttack(
   state: BattleGridState,
   attackerSide: 'player' | 'enemy',
   attackerSlot: number,
-  targetSlot: number
+  targetSlot: number,
+  modeOverride?: EffectModeId
 ): {
   nextState: BattleGridState;
   event: GridCombatHitEvent | null;
@@ -409,26 +413,68 @@ export function resolveBoardUnitAttack(
     return { nextState: state, event: null };
   }
 
+  const mode: EffectModeId =
+    modeOverride ?? attacker.card.attackMode ?? attacker.card.effectTrigger?.mode ?? 'strike';
   const elemMult = getElementalMultiplier(attacker.card.element, defender.card.element);
-  const damage = clampNumber(Math.round(attacker.attack * 0.42 * elemMult), 45, 520);
+  const rawBase = Math.round(attacker.attack * 0.42 * elemMult);
+  const modeFactor =
+    mode === 'lightning'
+      ? 1.15
+      : mode === 'heal'
+      ? 0.85
+      : mode === 'shield'
+      ? 0.9
+      : 1;
+  const damage = clampNumber(Math.round(rawBase * modeFactor), 45, 560);
   const nextHp = Math.max(0, defender.currentHealth - damage);
   const ko = nextHp <= 0;
 
-  atkBoard[attackerSlot] = { ...attacker, hasAttacked: true };
+  let selfHeal = 0;
+  let shieldAmount = 0;
+  let nextAttackerHp = attacker.currentHealth;
+  if (mode === 'heal') {
+    selfHeal = Math.min(attacker.maxHealth - attacker.currentHealth, Math.max(45, Math.round(damage * 0.45)));
+    nextAttackerHp = attacker.currentHealth + selfHeal;
+  } else if (mode === 'shield') {
+    shieldAmount = Math.max(40, Math.round(attacker.card.power * 0.65));
+    nextAttackerHp = Math.min(attacker.maxHealth, attacker.currentHealth + Math.round(shieldAmount * 0.5));
+  }
+
+  atkBoard[attackerSlot] = {
+    ...attacker,
+    currentHealth: nextAttackerHp,
+    hasAttacked: true,
+  };
   if (ko) {
     defBoard[targetSlot] = null;
     defGraveyard.push(defender.card);
   } else {
-    defBoard[targetSlot] = { ...defender, currentHealth: nextHp };
+    const nextDefAtk =
+      mode === 'curse' ? Math.max(50, Math.round(defender.attack * 0.9)) : defender.attack;
+    defBoard[targetSlot] = { ...defender, currentHealth: nextHp, attack: nextDefAtk };
   }
 
-  const spec = cardAttackVisualSpec(attacker.card);
+  const spec = resolveBattleModeActionVisual(attacker.card, mode);
+  const modeLabel =
+    mode === 'heal'
+      ? `${attacker.card.name} LIFE DRAIN`
+      : mode === 'shield'
+      ? `${attacker.card.name} SHIELD BASH`
+      : mode === 'lightning'
+      ? `${attacker.card.name} STORM BOLT`
+      : mode === 'curse'
+      ? `${attacker.card.name} HEX CURSE`
+      : `${attacker.card.name} STRIKE`;
+
   const event: GridCombatHitEvent = {
     side: attackerSide,
     fromSlot: attackerSlot,
     toSlot: targetSlot,
     damage,
-    label: `${attacker.card.name} STRIKE`,
+    selfHeal: selfHeal > 0 ? selfHeal : undefined,
+    shieldAmount: shieldAmount > 0 ? shieldAmount : undefined,
+    mode,
+    label: modeLabel,
     color: spec.beamColor,
     secondary: spec.beamSecondary,
     ko,
@@ -445,6 +491,71 @@ export function resolveBoardUnitAttack(
   };
 
   return { nextState, event };
+}
+
+export function resolveBoardUnitSupportAction(
+  state: BattleGridState,
+  side: 'player' | 'enemy',
+  casterSlot: number,
+  targetSlot: number,
+  mode: 'heal' | 'shield'
+): {
+  nextState: BattleGridState;
+  event: GridCombatHitEvent | null;
+} {
+  const board = side === 'player' ? [...state.playerBoard] : [...state.enemyBoard];
+  const caster = board[casterSlot];
+  const target = board[targetSlot];
+  if (!caster || !target || caster.hasAttacked || caster.currentHealth <= 0 || target.currentHealth <= 0) {
+    return { nextState: state, event: null };
+  }
+
+  const potency = clampNumber(
+    Math.round(caster.attack * 0.25 + caster.card.power * 1.4),
+    80,
+    260
+  );
+  const healGain = mode === 'heal' ? potency : Math.round(potency * 0.55);
+  const actualHeal = Math.max(0, Math.min(target.maxHealth - target.currentHealth, healGain));
+  const shieldAmount = mode === 'shield' ? potency : 0;
+
+  if (casterSlot === targetSlot) {
+    board[casterSlot] = {
+      ...caster,
+      currentHealth: caster.currentHealth + actualHeal,
+      hasAttacked: true,
+    };
+  } else {
+    board[casterSlot] = { ...caster, hasAttacked: true };
+    board[targetSlot] = {
+      ...target,
+      currentHealth: target.currentHealth + actualHeal,
+    };
+  }
+
+  const spec = resolveBattleModeActionVisual(caster.card, mode);
+  const event: GridCombatHitEvent = {
+    side,
+    fromSlot: casterSlot,
+    toSlot: targetSlot,
+    damage: 0,
+    heal: actualHeal > 0 ? actualHeal : healGain,
+    shieldAmount: shieldAmount > 0 ? shieldAmount : undefined,
+    mode,
+    label: mode === 'shield' ? `${caster.card.name} AEGIS WARD` : `${caster.card.name} HEALING`,
+    color: spec.beamColor,
+    secondary: spec.beamSecondary,
+    ko: false,
+  };
+
+  return {
+    nextState: {
+      ...state,
+      playerBoard: side === 'player' ? board : state.playerBoard,
+      enemyBoard: side === 'player' ? state.enemyBoard : board,
+    },
+    event,
+  };
 }
 
 export function drawCardForSide(state: BattleGridState, side: 'player' | 'enemy'): BattleGridState {

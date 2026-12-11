@@ -49,6 +49,7 @@ import { ElementEmblem, PowerSocketIcon } from './PowerSocketIcon';
 import { soundEngine } from '../audio/soundEngine';
 import {
   NO_VISUAL_ART,
+  effectDurationForMode,
   isVisualArtForMode,
   sanitizeArtByMode,
   visualArtOptionsFor,
@@ -512,12 +513,22 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
   const durationLabel = durationMs === null ? '∞ INFINITE' : `${durationSeconds}s`;
 
-  /** True once the controls on screen match the recipe stored on the selected card. */
+  /** True once the active mode's art & duration on screen match what is stored on the selected card. */
+  const savedArtForActiveMode = activeEffectMode
+    ? selectedEffectCard?.effectArtByMode?.[activeEffectMode.id] ??
+      (selectedEffectCard?.effectTrigger?.mode === activeEffectMode.id
+        ? selectedEffectCard.effectTrigger.visualArt
+        : undefined)
+    : undefined;
+  const savedDurationForActiveMode = activeEffectMode
+    ? effectDurationForMode(selectedEffectCard, activeEffectMode.id)
+    : null;
   const recipeSavedOnCard = Boolean(
-    selectedEffectCard?.effectTrigger &&
-      selectedEffectCard.effectTrigger.mode === (activeEffectMode?.id ?? null) &&
-      selectedEffectCard.effectTrigger.visualArt === visualArtId &&
-      selectedEffectCard.effectTrigger.durationMs === durationMs
+    selectedEffectCard &&
+      activeEffectMode &&
+      savedArtForActiveMode !== undefined &&
+      savedArtForActiveMode === visualArtId &&
+      savedDurationForActiveMode === durationMs
   );
 
   // Every card keeps its own recipe: picking a card in step 1 restores steps 2-4.
@@ -1657,6 +1668,11 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                   {EFFECT_MODES.map((mode) => {
                     const Icon = mode.icon;
                     const isSelected = effectModeId === mode.id;
+                    const modeArtId = artByMode[mode.id];
+                    const modeArtOption =
+                      modeArtId && modeArtId !== 'none'
+                        ? visualArtOptionsFor(mode.id).find((o) => o.id === modeArtId)
+                        : undefined;
                     return (
                       <button
                         key={mode.id}
@@ -1683,13 +1699,26 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         >
                           <Icon className={`w-4 h-4 ${mode.iconClass}`} />
                         </span>
-                        <span
-                          className={`flex-1 font-display text-[11px] sm:text-xs font-bold tracking-wider ${
-                            isSelected ? 'text-amber-100' : 'text-[#cfc2ab]'
-                          }`}
-                        >
-                          {mode.label}
-                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div
+                            className={`font-display text-[11px] sm:text-xs font-bold tracking-wider ${
+                              isSelected ? 'text-amber-100' : 'text-[#cfc2ab]'
+                            }`}
+                          >
+                            {mode.label}
+                          </div>
+                          {modeArtOption && (
+                            <div className="mt-0.5 flex items-center gap-1.5">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-white/40 shrink-0"
+                                style={{ background: modeArtOption.gradient }}
+                              />
+                              <span className="text-[9px] font-display font-semibold tracking-wider text-amber-300/90 truncate">
+                                {modeArtOption.label}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                         {/* Duration this effect keeps on this card */}
                         <span className="shrink-0 font-display text-[10px] font-bold tracking-wide text-[#8a7d6a]">
                           {durationByMode[mode.id] == null
@@ -3133,6 +3162,8 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
         <EffectPreviewModal
           card={selectedEffectCard}
           modeId={activeEffectMode.id}
+          visualArtId={visualArtId}
+          durationMs={durationMs}
           cachedArtMap={cachedArtMap}
           onClose={() => setEffectPreviewModalOpen(false)}
         />

@@ -10,6 +10,7 @@ import {
   pickEnemyAttackPair,
   pickEnemySummonSlot,
   resolveBoardUnitAttack,
+  resolveBoardUnitSupportAction,
   summonCardToSlot,
 } from './battleGridLogic';
 import { SEED_CARDS } from '../data/seedCards';
@@ -112,4 +113,47 @@ test('moveOrSwapBoardUnit moves units to empty slots and swaps occupied slots ac
   const invalidRes = moveOrSwapBoardUnit(swapRes.nextState, 'player', 0, 4);
   assert.equal(invalidRes.moved, false);
   assert.equal(invalidRes.action, 'none');
+});
+
+test('resolveBoardUnitAttack applies distinct wheel mode effects (heal, curse, lightning) and colors', () => {
+  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  // Injure player commander slightly so heal mode can restore HP
+  baseState.playerBoard[CENTER_SLOT_INDEX] = {
+    ...baseState.playerBoard[CENTER_SLOT_INDEX]!,
+    currentHealth: 500,
+  };
+
+  const healAtk = resolveBoardUnitAttack(baseState, 'player', CENTER_SLOT_INDEX, CENTER_SLOT_INDEX, 'heal');
+  assert.equal(healAtk.event?.mode, 'heal');
+  assert.equal(healAtk.event?.color, '#38bdf8');
+  assert.ok((healAtk.event?.selfHeal ?? 0) > 0);
+  assert.ok((healAtk.nextState.playerBoard[CENTER_SLOT_INDEX]?.currentHealth ?? 0) > 500);
+
+  const curseAtk = resolveBoardUnitAttack(baseState, 'player', CENTER_SLOT_INDEX, CENTER_SLOT_INDEX, 'curse');
+  assert.equal(curseAtk.event?.mode, 'curse');
+  assert.equal(curseAtk.event?.color, '#c084fc');
+  assert.ok(
+    (curseAtk.nextState.enemyBoard[CENTER_SLOT_INDEX]?.attack ?? 9999) <
+      (baseState.enemyBoard[CENTER_SLOT_INDEX]?.attack ?? 0)
+  );
+
+  const lightningAtk = resolveBoardUnitAttack(baseState, 'player', CENTER_SLOT_INDEX, CENTER_SLOT_INDEX, 'lightning');
+  assert.equal(lightningAtk.event?.mode, 'lightning');
+  assert.ok((lightningAtk.event?.damage ?? 0) > (healAtk.event?.damage ?? 0));
+});
+
+test('resolveBoardUnitSupportAction heals or shields injured friendly allies on the field', () => {
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  state = summonCardToSlot(state, 'player', 0, 2, 'p-ally-1').nextState;
+  state.playerBoard[2] = {
+    ...state.playerBoard[2]!,
+    currentHealth: 200,
+  };
+
+  const healed = resolveBoardUnitSupportAction(state, 'player', CENTER_SLOT_INDEX, 2, 'heal');
+  assert.ok(healed.event);
+  assert.equal(healed.event?.mode, 'heal');
+  assert.ok((healed.event?.heal ?? 0) > 0);
+  assert.ok((healed.nextState.playerBoard[2]?.currentHealth ?? 0) > 200);
+  assert.equal(healed.nextState.playerBoard[CENTER_SLOT_INDEX]?.hasAttacked, true);
 });

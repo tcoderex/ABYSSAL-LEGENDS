@@ -16,7 +16,7 @@ import {
   validateAndBuildCustomCard,
 } from './cardLogic';
 import { effectAuraForMode, effectDurationForMode } from './effectVisuals';
-import { summonArtColors } from './summonVisuals';
+import { SUMMON_ART_OPTIONS, summonArtColors } from './summonVisuals';
 import { SEED_CARDS } from '../data/seedCards';
 
 test('clampNumber clamps out-of-range stats cleanly', () => {
@@ -294,8 +294,21 @@ test('field effect duration honors per-mode infinity and recipe duration', () =>
   );
 });
 
-test('battle summon art uses the Summoning Arts selection instead of card element colors', () => {
+test('battle summon art uses the Summoning Arts selection and collects all game summon arts', () => {
   const colors = summonArtColors('crimson-forge', 'FROST');
   assert.equal(colors.color, '#f97316');
   assert.equal(colors.secondary, '#fde047');
+
+  const ids = new Set(SUMMON_ART_OPTIONS.map((o) => o.id));
+  assert.equal(SUMMON_ART_OPTIONS.length, 11);
+  assert.ok(ids.has('soul-rift'));
+  assert.ok(ids.has('earth-monolith'));
+  assert.ok(ids.has('hero-smoke'));
+  assert.ok(ids.has('blood-ritual'));
+
+  for (const option of SUMMON_ART_OPTIONS) {
+    const resolved = summonArtColors(option.id, 'DARK');
+    assert.ok(resolved.color.startsWith('#'));
+    assert.ok(resolved.secondary.startsWith('#'));
+  }
 });
