@@ -232,6 +232,8 @@ export interface GameSettings {
   explainTextFont: 'display' | 'serif' | 'gothic' | 'sans';
   /** Whether hovering over cards updates the top explain banner with card name and action prompt. Default true. */
   explainTextHoverEnabled: boolean;
+  /** Whether to show the floating name tag directly on cards on hover (field and hand). Default false. */
+  showCardHoverNameplates: boolean;
   /** Open/closed state of each collapsible Options block, saved by block id. */
   optionsSectionsOpen: Record<string, boolean>;
 }

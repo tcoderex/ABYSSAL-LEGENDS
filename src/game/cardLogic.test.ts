@@ -178,26 +178,31 @@ test('scrollWheelDurationMs and explain text settings default and sanitize clean
   assert.equal(sanitized.explainTextStyle, 'hover-nameplate');
   assert.equal(sanitized.explainTextFont, 'display');
   assert.equal(sanitized.explainTextHoverEnabled, true);
+  assert.equal(sanitized.showCardHoverNameplates, false);
 
   const clamped = sanitizeSettings({
     scrollWheelDurationMs: 40,
     explainTextStyle: 'invalid-style',
     explainTextFont: 'unknown-font',
     explainTextHoverEnabled: false,
+    showCardHoverNameplates: true,
   });
   assert.equal(clamped.scrollWheelDurationMs, 500);
   assert.equal(clamped.explainTextStyle, 'hover-nameplate');
   assert.equal(clamped.explainTextFont, 'display');
   assert.equal(clamped.explainTextHoverEnabled, false);
+  assert.equal(clamped.showCardHoverNameplates, true);
 
   const custom = sanitizeSettings({
     scrollWheelDurationMs: 3500,
     explainTextStyle: 'classic-bronze',
     explainTextFont: 'serif',
+    showCardHoverNameplates: false,
   });
   assert.equal(custom.scrollWheelDurationMs, 3500);
   assert.equal(custom.explainTextStyle, 'classic-bronze');
   assert.equal(custom.explainTextFont, 'serif');
+  assert.equal(custom.showCardHoverNameplates, false);
 });
 
 test('stepScrollWheelIndex cycles forward and backward with wrap-around', () => {
@@ -213,21 +218,21 @@ test('getExplainBannerText prioritizes wheel mode, then card hover, then turn nu
     getExplainBannerText({
       turnNumber: 1,
       activeModeTitle: 'CURSE MODE',
-      hoverCardText: 'SHADOW FIEND · CLICK OR DRAG TO SUMMON',
+      hoverCardText: 'SHADOW FIEND',
       hoverEnabled: true,
     }),
     'CURSE MODE'
   );
 
-  // 2. Card hover takes second priority
+  // 2. Card hover takes second priority (showing clean card name without tutorial)
   assert.equal(
     getExplainBannerText({
       turnNumber: 1,
       activeModeTitle: null,
-      hoverCardText: 'SHADOW FIEND · CLICK OR DRAG TO SUMMON',
+      hoverCardText: 'SHADOW FIEND',
       hoverEnabled: true,
     }),
-    'SHADOW FIEND · CLICK OR DRAG TO SUMMON'
+    'SHADOW FIEND'
   );
 
   // 3. Card hover ignored if hoverEnabled is false
@@ -235,7 +240,7 @@ test('getExplainBannerText prioritizes wheel mode, then card hover, then turn nu
     getExplainBannerText({
       turnNumber: 2,
       activeModeTitle: null,
-      hoverCardText: 'SHADOW FIEND · CLICK OR DRAG TO SUMMON',
+      hoverCardText: 'SHADOW FIEND',
       hoverEnabled: false,
     }),
     'TURN 2 - BATTLE MODE'

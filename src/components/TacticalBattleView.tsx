@@ -1892,7 +1892,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   }}
                   onMouseDown={closeHoverImmediately}
                   onHoverStart={(el) => {
-                    setHoverCardExplain(`${unit.card.name.toUpperCase()} · RIGHT-CLICK TO PREVIEW`);
+                    setHoverCardExplain(unit.card.name.toUpperCase());
                     openHoverPreview(
                       {
                         key: unit.uid,
@@ -1910,6 +1910,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     setHoverCardExplain(null);
                     scheduleHoverClose(unit.uid);
                   }}
+                  showHoverNameplate={settings.showCardHoverNameplates}
                   cardScale={idx === 4 ? settings.heroSlotScale : settings.monsterSlotScale}
                   tileRef={(el) => {
                     enemySlotRefs.current[idx] = el;
@@ -2072,11 +2073,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   onClick={() => handlePlayerBoardCardClick(idx)}
                   onMouseDown={closeHoverImmediately}
                   onHoverStart={(el) => {
-                    setHoverCardExplain(
-                      unit.hasAttacked
-                        ? `${unit.card.name.toUpperCase()} · ALREADY ACTED · DRAG TO MOVE`
-                        : `${unit.card.name.toUpperCase()} · CLICK TO SELECT / ATTACK`
-                    );
+                    setHoverCardExplain(unit.card.name.toUpperCase());
                     openHoverPreview(
                       {
                         key: unit.uid,
@@ -2094,6 +2091,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     setHoverCardExplain(null);
                     scheduleHoverClose(unit.uid);
                   }}
+                  showHoverNameplate={settings.showCardHoverNameplates}
                   cardScale={idx === 4 ? settings.heroSlotScale : settings.monsterSlotScale}
                   tileRef={(el) => {
                     playerSlotRefs.current[idx] = el;
@@ -2397,7 +2395,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   }}
                   onHoverStart={(el) => {
                     setHoveredHandIdx(idx);
-                    setHoverCardExplain(`${card.name.toUpperCase()} · CLICK OR DRAG TO SUMMON`);
+                    setHoverCardExplain(card.name.toUpperCase());
                     openHoverPreview(
                       {
                         key: hKey,
@@ -2416,6 +2414,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     setHoverCardExplain(null);
                     scheduleHoverClose(hKey);
                   }}
+                  showHoverNameplate={settings.showCardHoverNameplates}
                   enlargeOnHover={settings.handPreviewMode === 'enlarge'}
                   enlargeScale={settings.handEnlargeScale}
                   cardScale={settings.handCardScale}

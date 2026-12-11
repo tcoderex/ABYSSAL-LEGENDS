@@ -102,6 +102,7 @@ interface BattleCardTileProps {
   scrollWheelIndex?: number;
   scrollWheelAlignLeft?: boolean;
   onFieldWheelStep?: (dir: 1 | -1) => void;
+  showHoverNameplate?: boolean;
 }
 
 export const BattleCardTile: React.FC<BattleCardTileProps> = ({
@@ -146,6 +147,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   scrollWheelIndex = 0,
   scrollWheelAlignLeft = false,
   onFieldWheelStep,
+  showHoverNameplate = false,
 }) => {
   const localRef = useRef<HTMLDivElement | null>(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
@@ -436,7 +438,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           resetTilt();
           onHoverEnd?.();
         }}
-        title={isOnField ? 'Click to select / attack · Right-click to preview' : undefined}
         className={`group/field relative animate-summon-puff select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
           isDragOrigin ? 'opacity-45 scale-95' : ''
         } ${
@@ -685,7 +686,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         resetTilt();
         onHoverEnd?.();
       }}
-      title={isOnField ? 'Click to select / attack · Right-click to preview' : 'Click or Drag to summon · Right-click to preview'}
       className={`group/field relative rounded-[10px] p-[3.5px] select-none transition-transform duration-150 ease-out [transform-style:preserve-3d] cursor-pointer ${animClass} ${
         isDragOrigin ? 'opacity-45 scale-95' : ''
       } ${
@@ -965,15 +965,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         />
       )}
 
-      {/* Compact Hover Nameplate for Hero & Hand */}
-      {!scrollWheelOpen && (
+      {/* Compact Hover Nameplate for Field & Hand */}
+      {!scrollWheelOpen && showHoverNameplate && (
         <div
           className={`pointer-events-none opacity-0 group-hover/field:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 ${
             isHero && ownerSide === 'enemy' ? '-bottom-7' : '-top-7'
           } z-50 px-2 py-0.5 rounded bg-[#14100d]/95 border border-amber-400/75 shadow-lg whitespace-nowrap`}
         >
           <span className="font-display text-[8.5px] font-bold tracking-wide text-[#f8e7c2]">
-            {card.name} · {isOnField ? 'Right-click to preview' : 'Click or Drag to summon'}
+            {card.name}
           </span>
         </div>
       )}

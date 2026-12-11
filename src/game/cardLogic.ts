@@ -663,6 +663,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   explainTextStyle: 'hover-nameplate',
   explainTextFont: 'display',
   explainTextHoverEnabled: true,
+  showCardHoverNameplates: false,
   optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
 };
 
@@ -753,6 +754,10 @@ export function sanitizeSettings(input: unknown): GameSettings {
         typeof parsed.explainTextHoverEnabled === 'boolean'
           ? parsed.explainTextHoverEnabled
           : true,
+      showCardHoverNameplates:
+        typeof parsed.showCardHoverNameplates === 'boolean'
+          ? parsed.showCardHoverNameplates
+          : false,
       optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
   };
 }

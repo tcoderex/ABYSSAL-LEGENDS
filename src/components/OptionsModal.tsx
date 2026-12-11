@@ -1135,7 +1135,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   SHOW CARD HOVER IN BANNER
                 </div>
                 <div className="text-[9.5px] text-[#a99a82]">
-                  Hovering hand/field cards explains their name & action prompt in the top banner.
+                  Hovering hand/field cards explains their name in the top banner.
                 </div>
               </div>
               <button
@@ -1158,6 +1158,43 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 <span
                   className={`inline-block w-4 h-4 rounded-full transition-transform duration-150 ${
                     (settings.explainTextHoverEnabled ?? true)
+                      ? 'translate-x-6 bg-gradient-to-b from-[#fff3c4] to-[#f59e0b]'
+                      : 'translate-x-1 bg-[#837666]'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Show Card Hover Nameplates Toggle */}
+            <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#3b2d1f] mb-3">
+              <div>
+                <div className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                  SHOW CARD HOVER NAMEPLATES
+                </div>
+                <div className="text-[9.5px] text-[#a99a82]">
+                  Display floating name tag directly over cards on the field and hand on hover.
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.showCardHoverNameplates ?? false}
+                aria-label="Show Card Hover Nameplates"
+                onClick={() =>
+                  onUpdateSettings({
+                    ...settings,
+                    showCardHoverNameplates: !(settings.showCardHoverNameplates ?? false),
+                  })
+                }
+                className={`relative inline-flex items-center w-12 h-6 rounded-full border transition-colors cursor-pointer shrink-0 ${
+                  (settings.showCardHoverNameplates ?? false)
+                    ? 'bg-amber-600 border-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.5)]'
+                    : 'bg-[#221c17] border-[#59432d]'
+                }`}
+              >
+                <span
+                  className={`inline-block w-4 h-4 rounded-full transition-transform duration-150 ${
+                    (settings.showCardHoverNameplates ?? false)
                       ? 'translate-x-6 bg-gradient-to-b from-[#fff3c4] to-[#f59e0b]'
                       : 'translate-x-1 bg-[#837666]'
                   }`}
