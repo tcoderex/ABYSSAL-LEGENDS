@@ -19,6 +19,7 @@ import {
   Shuffle,
   Skull,
   Sparkles,
+  Square,
   Sword,
   Trash2,
   Upload,
@@ -27,6 +28,7 @@ import {
 import type {
   CardData,
   ElementType,
+  EffectArtByMode,
   EffectModeId,
   EffectTriggerRecipe,
   RarityTier,
@@ -214,13 +216,33 @@ function isVisualArtForMode(mode: EffectModeId | null, art: VisualArtId): boolea
   return visualArtOptionsFor(mode).some((option) => option.id === art);
 }
 
-/** Step 4 — snap points on the trigger-duration slider (0.5s … 3.0s, per the mockup). */
-const DURATION_STEPS = [500, 1000, 1500, 2000, 3000];
-const DEFAULT_DURATION_INDEX = 2; // 1.5s
+/** Keep only artwork entries whose own mode really owns them (old or hand-edited saves). */
+function sanitizeArtByMode(raw: EffectArtByMode | undefined): EffectArtByMode {
+  const clean: EffectArtByMode = {};
+  if (!raw) return clean;
+  for (const mode of EFFECT_MODES) {
+    const art = raw[mode.id];
+    if (art && isVisualArtForMode(mode.id, art)) clean[mode.id] = art;
+  }
+  return clean;
+}
 
-function durationIndexOf(ms: number): number {
-  const index = DURATION_STEPS.indexOf(ms);
-  return index === -1 ? DEFAULT_DURATION_INDEX : index;
+/**
+ * Step 4 — trigger duration: any whole second from 1s to 20s, or ∞ (infinite).
+ * ∞ is always the default, both for a fresh forge and for cards saved without a recipe.
+ */
+const MIN_DURATION_SECONDS = 1;
+const MAX_DURATION_SECONDS = 20;
+const DEFAULT_DURATION_SECONDS = 5;
+const DEFAULT_INFINITE_DURATION = true;
+/** Slider tick buttons under the duration slider. */
+const DURATION_TICKS = [1, 5, 10, 15, 20];
+
+/** Clamp a stored recipe value (ms) onto the 1s … 20s slider. */
+function secondsOf(ms: number | null): number {
+  if (ms === null) return DEFAULT_DURATION_SECONDS;
+  const seconds = Math.round(ms / 1000);
+  return Math.min(MAX_DURATION_SECONDS, Math.max(MIN_DURATION_SECONDS, seconds));
 }
 
 const ARENA_ART_ASSETS = [
@@ -358,15 +380,19 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   );
   const [effectModeId, setEffectModeId] = useState<EffectModeId | null>(null);
   const [visualArtId, setVisualArtId] = useState<VisualArtId>('none');
+  /** Artwork remembered per effect mode for the selected card — survives mode switches. */
+  const [artByMode, setArtByMode] = useState<EffectArtByMode>({});
 
   // ---- Step 4: duration, preview and apply ----
-  const [durationIndex, setDurationIndex] = useState(DEFAULT_DURATION_INDEX);
+  const [durationSeconds, setDurationSeconds] = useState(DEFAULT_DURATION_SECONDS);
+  const [infiniteDuration, setInfiniteDuration] = useState(DEFAULT_INFINITE_DURATION);
   const [applyNotice, setApplyNotice] = useState<string | null>(null);
   const [previewToken, setPreviewToken] = useState(0);
   const [previewing, setPreviewing] = useState(false);
   const previewTimerRef = useRef<number | null>(null);
 
-  const durationMs = DURATION_STEPS[durationIndex] ?? DURATION_STEPS[DEFAULT_DURATION_INDEX];
+  /** `null` = infinite: the visual keeps playing instead of stopping on a timer. */
+  const durationMs = infiniteDuration ? null : durationSeconds * 1000;
   const [effectInspect, setEffectInspect] = useState<{ card: CardData; rect: DOMRect } | null>(
     null
   );
@@ -429,7 +455,15 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   const activeAura = activeVisualArt?.aura ?? null;
   const showVisualAura = activeAura !== null;
 
-  const durationLabel = `${(durationMs / 1000).toFixed(1)}s`;
+  const durationLabel = durationMs === null ? '∞ INFINITE' : `${durationSeconds}s`;
+
+  /** True once the controls on screen match the recipe stored on the selected card. */
+  const recipeSavedOnCard = Boolean(
+    selectedEffectCard?.effectTrigger &&
+      selectedEffectCard.effectTrigger.mode === (activeEffectMode?.id ?? null) &&
+      selectedEffectCard.effectTrigger.visualArt === visualArtId &&
+      selectedEffectCard.effectTrigger.durationMs === durationMs
+  );
 
   // Every card keeps its own recipe: picking a card in step 1 restores steps 2-4.
   useEffect(() => {
@@ -437,11 +471,16 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     const recipe = card?.effectTrigger;
     const mode = recipe?.mode ?? null;
     setEffectModeId(mode);
-    // A stored artwork only comes back if the card's own mode still owns it.
-    setVisualArtId(
-      recipe && isVisualArtForMode(mode, recipe.visualArt) ? recipe.visualArt : 'none'
-    );
-    setDurationIndex(recipe ? durationIndexOf(recipe.durationMs) : DEFAULT_DURATION_INDEX);
+    // Remember the artwork saved for every mode of this card, then show the active one.
+    const seeded = sanitizeArtByMode(card?.effectArtByMode);
+    if (recipe && isVisualArtForMode(mode, recipe.visualArt)) {
+      seeded[recipe.mode] = recipe.visualArt;
+    }
+    setArtByMode(seeded);
+    setVisualArtId(mode && seeded[mode] ? seeded[mode] : 'none');
+    // ∞ is the default for cards saved without a recipe; a finite save clamps onto 1s…20s.
+    setInfiniteDuration(recipe ? recipe.durationMs === null : DEFAULT_INFINITE_DURATION);
+    setDurationSeconds(secondsOf(recipe?.durationMs ?? null));
     setPreviewing(false);
     if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current);
     // Intentionally keyed on the card only — editing steps 2-4 must not re-hydrate.
@@ -451,7 +490,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   // Any change to the recipe invalidates the confirmation message from APPLY.
   useEffect(() => {
     setApplyNotice(null);
-  }, [selectedEffectCardId, effectModeId, visualArtId, durationIndex]);
+  }, [selectedEffectCardId, effectModeId, visualArtId, durationSeconds, infiniteDuration]);
 
   // Stop the preview timer if the forge unmounts mid-play.
   useEffect(
@@ -461,12 +500,25 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     []
   );
 
-  const handlePlayPreview = () => {
+  /**
+   * Toggles the aura preview on the panel 3 card. A finite duration auto-stops;
+   * ∞ keeps playing until it is stopped or the forge unmounts.
+   */
+  const handleTogglePreview = () => {
     soundEngine.playClick();
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    if (previewing) {
+      setPreviewing(false);
+      return;
+    }
     setPreviewToken((t) => t + 1);
     setPreviewing(true);
-    if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current);
-    previewTimerRef.current = window.setTimeout(() => setPreviewing(false), durationMs);
+    if (durationMs !== null) {
+      previewTimerRef.current = window.setTimeout(() => setPreviewing(false), durationMs);
+    }
     document
       .getElementById('effect-visual-preview')
       ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -487,7 +539,18 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
       visualArt: visualArtId,
       durationMs,
     };
-    onUpdateCard?.({ ...selectedEffectCard, effectTrigger: recipe });
+    // Store the artwork of every effect, not just the active one, so switching
+    // modes in step 2 can bring each of them back.
+    const nextArtByMode: EffectArtByMode = {
+      ...artByMode,
+      [activeEffectMode.id]: visualArtId,
+    };
+    setArtByMode(nextArtByMode);
+    onUpdateCard?.({
+      ...selectedEffectCard,
+      effectTrigger: recipe,
+      effectArtByMode: nextArtByMode,
+    });
     setApplyNotice(
       `Applied ${activeEffectMode.label} · ${activeVisualArt?.label ?? 'NO VISUAL ARTWORK'} · ` +
         `${durationLabel} to ${selectedEffectCard.name}.`
@@ -1446,10 +1509,8 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         onClick={() => {
                           soundEngine.playClick();
                           setEffectModeId(mode.id);
-                          // Each mode owns its artwork — carrying an old one over is invalid.
-                          setVisualArtId((prev) =>
-                            isVisualArtForMode(mode.id, prev) ? prev : 'none'
-                          );
+                          // Each effect keeps its own artwork: switching back restores it.
+                          setVisualArtId(artByMode[mode.id] ?? 'none');
                         }}
                         className={`w-full px-3 py-2.5 rounded-lg border flex items-center gap-2.5 cursor-pointer transition-all text-left ${
                           isSelected
@@ -1564,9 +1625,13 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                               onClick={() => {
                                 soundEngine.playClick();
                                 // Picking an active swatch clears it back to NO VISUAL ARTWORK.
-                                setVisualArtId(
-                                  isActive && option.id !== 'none' ? 'none' : option.id
-                                );
+                                const next =
+                                  isActive && option.id !== 'none' ? 'none' : option.id;
+                                setVisualArtId(next);
+                                // Remember it for this effect so a mode switch can bring it back.
+                                if (effectModeId) {
+                                  setArtByMode((prev) => ({ ...prev, [effectModeId]: next }));
+                                }
                               }}
                               className={`relative w-[78px] h-[64px] rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
                                 isActive
@@ -1626,55 +1691,94 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                 )}
               </section>
 
-              {/* ============ 4. TRIGGER DURATION & TIMING ============ */}
+              {/* ============ 4. TRIGGER DURATION ============ */}
               <section className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1d1813] to-[#12100d] p-4 shadow-[0_0_18px_rgba(251,191,36,0.12)] flex flex-col gap-3 min-h-[320px]">
                 <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
                   4. TRIGGER DURATION
                 </h3>
 
-                {/* Duration slider with0.5s → 3.0s snap points */}
+                {/* Duration: whole seconds 1 → 20, plus ∞ (the default) */}
                 <div>
                   <span className={FILTER_LABEL_CLASS}>TRIGGER DURATION</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={DURATION_STEPS.length - 1}
-                    step={1}
-                    value={durationIndex}
-                    onChange={(e) => setDurationIndex(Number(e.target.value))}
-                    aria-label="Trigger duration"
-                    className="w-full accent-amber-400 cursor-pointer"
-                  />
-                  <div className="flex items-start justify-between gap-1 mt-1">
-                    {DURATION_STEPS.map((ms, i) => (
-                      <button
-                        key={ms}
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playClick();
-                          setDurationIndex(i);
-                        }}
-                        aria-pressed={i === durationIndex}
-                        className={`text-[10px] font-display font-bold tracking-wide cursor-pointer leading-none ${
-                          i === durationIndex
-                            ? 'text-amber-100'
-                            : 'text-[#8a7d6a] hover:text-[#d6c4a8]'
-                        }`}
-                      >
-                        {(ms / 1000).toFixed(1)}s
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={MIN_DURATION_SECONDS}
+                      max={MAX_DURATION_SECONDS}
+                      step={1}
+                      value={durationSeconds}
+                      disabled={infiniteDuration}
+                      onChange={(e) => setDurationSeconds(Number(e.target.value))}
+                      aria-label="Trigger duration in seconds"
+                      className={`flex-1 min-w-0 accent-amber-400 ${
+                        infiniteDuration ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={infiniteDuration}
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setInfiniteDuration((v) => !v);
+                      }}
+                      className={`shrink-0 px-2.5 py-1.5 rounded-lg border font-display text-[11px] font-bold tracking-wider cursor-pointer transition-colors ${
+                        infiniteDuration
+                          ? 'border-amber-300 bg-gradient-to-b from-[#4a3620] to-[#241a10] text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.35)]'
+                          : 'border-[#5a442e] bg-[#181310] text-[#cfc2ab] hover:border-amber-400/70 hover:bg-[#1d1712]'
+                      }`}
+                    >
+                      ∞ INFINITE
+                    </button>
                   </div>
+
+                  <div className="flex items-start justify-between gap-1 mt-1">
+                    {DURATION_TICKS.map((seconds) => {
+                      const isActive = !infiniteDuration && durationSeconds === seconds;
+                      return (
+                        <button
+                          key={seconds}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playClick();
+                            setDurationSeconds(seconds);
+                            setInfiniteDuration(false);
+                          }}
+                          aria-pressed={isActive}
+                          className={`text-[10px] font-display font-bold tracking-wide cursor-pointer leading-none ${
+                            isActive
+                              ? 'text-amber-100'
+                              : infiniteDuration
+                              ? 'text-[#5f564a] hover:text-[#8a7d6a]'
+                              : 'text-[#8a7d6a] hover:text-[#d6c4a8]'
+                          }`}
+                        >
+                          {seconds}s
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[10px] text-[#8a7d6a] mt-1 leading-snug">
+                    {infiniteDuration
+                      ? 'Default — the visual never stops on its own.'
+                      : `Plays for ${durationSeconds} second${
+                          durationSeconds === 1 ? '' : 's'
+                        } in battle.`}
+                  </p>
                 </div>
 
-                {/* Preview the aura on the panel 3 card for the configured duration */}
+                {/* Preview the aura on the panel 3 card — auto-stops, unless ∞ is on */}
                 <button
                   type="button"
-                  onClick={handlePlayPreview}
+                  onClick={handleTogglePreview}
                   className="w-full py-2 rounded-lg border border-[#5a442e] bg-[#181310] hover:border-amber-400/70 hover:bg-[#1d1712] font-display text-[11px] font-bold tracking-wider text-[#cfc2ab] cursor-pointer transition-colors inline-flex items-center justify-center gap-2"
                 >
-                  <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
-                  PLAY VISUAL PREVIEW
+                  {previewing ? (
+                    <Square className="w-3.5 h-3.5 text-rose-300 fill-current" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
+                  )}
+                  {previewing ? 'STOP PREVIEW' : 'PLAY VISUAL PREVIEW'}
                 </button>
 
                 {/* Commit the whole recipe onto the card chosen in step 1 */}
@@ -1686,7 +1790,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                   APPLY EFFECT TO CARD
                 </button>
 
-                {/* Recipe summary + apply confirmation / validation */}
+                {/* Recipe summary + save state + apply confirmation / validation */}
                 <div className="fantasy-inset rounded-lg px-3 py-2 text-[11px] text-[#cbb89a] space-y-1">
                   <div>
                     {selectedEffectCard && activeEffectMode && activeVisualArt ? (
@@ -1701,6 +1805,29 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                       </span>
                     )}
                   </div>
+
+                  {/* Each card keeps its own saved setup — this confirms the write landed */}
+                  {selectedEffectCard && activeEffectMode && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {recipeSavedOnCard ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-400/40 px-1.5 py-0.5 text-[10px] font-display font-bold tracking-wider text-emerald-300">
+                            <Check className="w-2.5 h-2.5" strokeWidth={4} />
+                            SAVED ON THIS CARD
+                          </span>
+                          <span className="text-[10px] text-[#8a7d6a]">
+                            {selectedEffectCard.name} keeps this setup on its own.
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[10px] text-[#e0b458]">
+                          Not saved yet — press APPLY to store it on{' '}
+                          {selectedEffectCard.name}.
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {applyNotice && (
                     <p
                       role="status"
